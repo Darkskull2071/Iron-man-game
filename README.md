@@ -1,14 +1,8 @@
 # IRON MAN GAME — Version 0.1.11
 
-A fan-made, original cave-escape adventure for Tucker, built in **Godot 4.x**
-(**Forward+** renderer). Almost everything — meshes, materials, procedural
-textures, lights, particles, sounds, UI — is generated in code
-(`scripts/main.gd`), plus a handful of real **CC0 models by Kenney**
-(www.kenney.nl) in `assets/kenney_b64/` (see Credits).
 
 > Unofficial fan project. Not affiliated with Marvel or Disney. No Marvel
-> assets, logos, or dialogue are used; it's an original homage to the
-> "build a suit in a cave" idea.
+> assets, logos, or dialogue are used;
 
 ## The story
 
