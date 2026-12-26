@@ -3171,7 +3171,11 @@ func _check_for_updates() -> void:
 	if update_later_button:
 		update_later_button.visible = false
 	_set_update_status("Checking for updates...")
-	var err := update_http.request(UPDATE_MANIFEST_URL)
+	# Cache-bust: raw.githubusercontent.com caches for 5 minutes,
+	# which can hide a just-published update.
+	var manifest_url := UPDATE_MANIFEST_URL + "?t=" \
+		+ str(int(Time.get_unix_time_from_system()))
+	var err := update_http.request(manifest_url)
 	if err != OK:
 		update_busy = false
 		if update_check_button:
