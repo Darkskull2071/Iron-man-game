@@ -600,9 +600,9 @@ func rock_blob(_parent: Node, pos: Vector3, radius: float, material: Material,
 		radius * rng.randf_range(0.75, 1.45))
 	var rot := Vector3(rng.randf_range(-0.9, 0.9), rng.randf_range(0, TAU),
 		rng.randf_range(-0.9, 0.9))
-	var basis := Basis.from_euler(rot).scaled(scale_v)
+	var rock_basis := Basis.from_euler(rot).scaled(scale_v)
 	_add_instance("rock_%d_%d" % [variant, material.get_instance_id()],
-		_rock_meshes[variant], material, Transform3D(basis, pos))
+		_rock_meshes[variant], material, Transform3D(rock_basis, pos))
 
 # Translucent fake light shaft / beam volume.
 func shaft_mat(color: Color) -> StandardMaterial3D:
@@ -1939,9 +1939,9 @@ func _build_tunnel_and_outside() -> void:
 			rng.randf_range(0.65, 1.1))
 	for i in range(22): # tunnel stalactites (instanced with the cave ones)
 		var h: float = rng.randf_range(0.8, 2.2)
-		var tr: float = rng.randf_range(0.28, 0.48)
+		var trunk_r: float = rng.randf_range(0.28, 0.48)
 		_add_instance("stalactites", _cone_mesh(true), rock_dark,
-			Transform3D(Basis.from_scale(Vector3(tr * 2.0, h, tr * 2.0)),
+			Transform3D(Basis.from_scale(Vector3(trunk_r * 2.0, h, trunk_r * 2.0)),
 				Vector3(rng.randf_range(-3.4, 3.4), 7.0 - h * 0.5,
 					rng.randf_range(-33, -14))))
 	for i in range(12): # tunnel rubble
@@ -2710,7 +2710,7 @@ func _make_noise_loop(duration: float, volume: float,
 		state_v = lerpf(noise_rng.randf_range(-1.0, 1.0), state_v, smooth)
 		samples[i] = state_v
 	# Crossfade the tail into the head so the loop point is inaudible.
-	var fade: int = rate / 4
+	var fade: int = rate / 4 as int
 	for i in range(fade):
 		var w: float = float(i) / fade
 		samples[i] = lerpf(samples[frames - fade + i], samples[i], w)
@@ -2921,7 +2921,7 @@ func _win() -> void:
 
 func _format_time(seconds: float) -> String:
 	var total: int = int(seconds)
-	return "%02d:%02d" % [total / 60, total % 60]
+	return "%02d:%02d" % [total / 60 as int, total % 60]
 
 # ==================================================================
 # Input
@@ -3841,10 +3841,10 @@ func _update_progress_tick() -> void:
 			_progress_cache = pct
 			_set_update_status("Downloading update v%s... %d%%"
 				% [update_pending_version, pct])
-	elif downloaded > 0 and downloaded / 1024 != _progress_cache:
-		_progress_cache = downloaded / 1024
+	elif downloaded > 0 and downloaded / 1024 as int != _progress_cache:
+		_progress_cache = downloaded / 1024 as int
 		_set_update_status("Downloading update v%s... %d KB"
-			% [update_pending_version, downloaded / 1024])
+			% [update_pending_version, downloaded / 1024 as int])
 
 func _on_update_download_completed(result: int, response_code: int,
 		_headers: PackedStringArray, _body: PackedByteArray) -> void:
