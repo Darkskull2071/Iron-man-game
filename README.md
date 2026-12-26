@@ -1,4 +1,4 @@
-# IRON MAN GAME — Version 0.1.9
+# IRON MAN GAME — Version 0.1.10
 
 A fan-made, original cave-escape adventure for Tucker, built in **Godot 4.x**
 (**Forward+** renderer) with **zero external assets** — every mesh, material,
@@ -147,7 +147,7 @@ In Godot: **Project → Export…**, add a preset for your platform
 
 ```
 iron-man-game/
-├── project.godot        # Godot 4 project (v0.1.9, Forward+), input actions here
+├── project.godot        # Godot 4 project (v0.1.10, Forward+), input actions here
 ├── icon.svg             # Project icon
 ├── scenes/main.tscn     # Single scene; everything is built by the script
 ├── scripts/main.gd      # The whole game: world, player, HUD, quests
@@ -167,6 +167,16 @@ Design reference only — all code and assets here are original:
   https://en.wikipedia.org/wiki/Iron_Man's_armor_(Marvel_Cinematic_Universe)
 - Godot 4 FPS controller patterns (CharacterBody3D + head pivot):
   https://kamera25.github.io/godot_recipes/4.x/g101/3d/101_3d_07/index.html
+
+## Version 0.1.10 — menu cleanup
+
+- Title screen centered properly (menus rebuilt on containers, so
+  they center at any window size instead of clipping at the left).
+- Removed the "BUILD MARK I. ESCAPE THE CAVE." subtitle, the story
+  sentences, and the fan-made footer from the title screen.
+- **MAIN MENU** button added to the pause, death, and win screens;
+  it returns to the title screen with a fresh run ready behind START.
+- Pause/death/win headings centered too. Gameplay unchanged.
 
 ## Version 0.1.9 — brand new cave, real sun
 

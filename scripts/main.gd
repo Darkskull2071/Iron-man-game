@@ -1,11 +1,14 @@
 extends Node3D
-## IRON MAN GAME - Version 0.1.9
+## IRON MAN GAME - Version 0.1.10
 ## A fan-made, original cave-escape adventure built entirely from code.
 ## No external assets: every mesh, material, texture, light, sound and UI
 ## element is generated here at runtime (procedural noise textures included).
 ## Open the project in Godot 4.3+ (Forward+ renderer) and press F5.
 ## Graphics quality: F2 cycles Low / Medium / High (default Medium, tuned
 ## for an M2 MacBook Air).
+## v0.1.10: title/pause menu cleanup - centered title, subtitle and
+## story/footer lines removed, MAIN MENU button on pause/death/win
+## screens, menus rebuilt on containers so they center at any size.
 ## v0.1.9: brand new cave - new layout (bench NW, forge east, pillars,
 ## shelves, cot) with REAL sunlight through a crack in the roof. Sun
 ## shadows stay on in the cave; the old unshadowed sun flood that lit
@@ -2054,9 +2057,51 @@ func _panel(parent: Node, pos: Vector2, panel_size: Vector2,
 func _center_label(parent: Node, text: String, y: float, size: int,
 		color: Color = Color(0.92, 0.96, 1.0)) -> Label:
 	var l := _label(parent, text, Vector2(0, y), size, color)
-	l.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	# Explicit full-width anchors + zero side offsets. (set_anchors_preset
+	# alone left labels at text width pinned to the left edge.)
+	l.anchor_left = 0.0
+	l.anchor_right = 1.0
+	l.anchor_top = 0.0
+	l.anchor_bottom = 0.0
+	l.offset_left = 0.0
+	l.offset_right = 0.0
+	l.offset_top = y
+	l.offset_bottom = y + size * 1.6
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return l
+
+# Centered menu column: CenterContainer (full rect) + VBoxContainer.
+# Children center themselves at any window size / aspect.
+func _menu_vbox(parent: Node, separation: int = 14) -> VBoxContainer:
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(center)
+	var vbox := VBoxContainer.new()
+	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.add_theme_constant_override("separation", separation)
+	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(vbox)
+	return vbox
+
+func _menu_label(parent: Node, text: String, size: int,
+		color: Color = Color(0.92, 0.96, 1.0)) -> Label:
+	var l := _label(parent, text, Vector2.ZERO, size, color)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	return l
+
+func _menu_spacer(parent: Node, height: float) -> void:
+	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(1, height)
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(spacer)
+
+func _menu_button(parent: Node, text: String, btn_size: Vector2) -> Button:
+	var b := _button(parent, text, Vector2.ZERO, btn_size)
+	b.custom_minimum_size = btn_size
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	return b
 
 func _build_hud() -> void:
 	hud = CanvasLayer.new()
@@ -2112,7 +2157,12 @@ func _build_hud() -> void:
 	quality_label.size = Vector2(300, 20)
 	quality_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	prompt_label = _label(hud, "", Vector2(0, 452), 21, Color(1.0, 0.90, 0.60))
-	prompt_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	prompt_label.anchor_left = 0.0
+	prompt_label.anchor_right = 1.0
+	prompt_label.offset_left = 0.0
+	prompt_label.offset_right = 0.0
+	prompt_label.offset_top = 452
+	prompt_label.offset_bottom = 486
 	prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# Neutral hint / warning line (objective guidance only).
 	hint_label = _label(hud, "", Vector2(190, 536), 20, Color(1.0, 0.90, 0.60))
@@ -2130,10 +2180,17 @@ func _build_hud() -> void:
 	hint_label.visible = false
 	# ---- Title screen ----
 	title_screen = _overlay(hud, Color(0.01, 0.02, 0.05, 0.58))
+	# Reactor rings backdrop, centered on screen (slightly above middle).
 	for ring_r in [150.0, 118.0, 86.0]:
 		var ring_panel := Panel.new()
-		ring_panel.position = Vector2(640 - ring_r, 238 - ring_r)
-		ring_panel.size = Vector2(ring_r * 2, ring_r * 2)
+		ring_panel.anchor_left = 0.5
+		ring_panel.anchor_right = 0.5
+		ring_panel.anchor_top = 0.5
+		ring_panel.anchor_bottom = 0.5
+		ring_panel.offset_left = -ring_r
+		ring_panel.offset_right = ring_r
+		ring_panel.offset_top = -150.0 - ring_r
+		ring_panel.offset_bottom = -150.0 + ring_r
 		ring_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var ring_style := StyleBoxFlat.new()
 		ring_style.bg_color = Color(0.30, 0.70, 1.0, 0.05)
@@ -2148,46 +2205,45 @@ func _build_hud() -> void:
 		ring_style.border_width_bottom = 2
 		ring_panel.add_theme_stylebox_override("panel", ring_style)
 		title_screen.add_child(ring_panel)
-	_center_label(title_screen, "IRON MAN GAME", 96, 72, Color(0.92, 0.97, 1.0))
-	_center_label(title_screen, "B U I L D   M A R K   I .   E S C A P E   T H E   C A V E .", 182, 34, Color(0.50, 0.85, 1.0))
-	_center_label(title_screen, "Version " + _current_version(), 232, 22,
+	var title_vbox := _menu_vbox(title_screen, 14)
+	_menu_label(title_vbox, "IRON MAN GAME", 72, Color(0.92, 0.97, 1.0))
+	_menu_label(title_vbox, "Version " + _current_version(), 22,
 		Color(1.0, 0.85, 0.55))
-	_center_label(title_screen,
-		"You wake in a cave. Build Mark I. Get out.\nThen build Mark II and Mark III - and fly.",
-		282, 20, Color(0.80, 0.88, 0.96))
-	_button(title_screen, "▶  START", Vector2(515, 392), Vector2(250, 58)).pressed.connect(_on_start)
-	_button(title_screen, "CONTROLS", Vector2(515, 464), Vector2(250, 50)).pressed.connect(
+	_menu_spacer(title_vbox, 36)
+	_menu_button(title_vbox, "▶  START", Vector2(250, 58)).pressed.connect(_on_start)
+	_menu_button(title_vbox, "CONTROLS", Vector2(250, 50)).pressed.connect(
 		func() -> void: controls_panel.visible = not controls_panel.visible)
-	update_check_button = _button(title_screen, "CHECK FOR UPDATES",
-		Vector2(500, 526), Vector2(280, 44))
+	update_check_button = _menu_button(title_vbox, "CHECK FOR UPDATES",
+		Vector2(280, 44))
 	update_check_button.add_theme_font_size_override("font_size", 19)
 	update_check_button.pressed.connect(_check_for_updates)
-	update_status_label = _label(title_screen, "", Vector2(140, 578), 17,
+	update_status_label = _menu_label(title_vbox, "", 17,
 		Color(0.62, 0.78, 0.90))
-	update_status_label.size = Vector2(1000, 44)
-	update_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	update_status_label.custom_minimum_size = Vector2(700, 24)
 	update_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	update_button = _button(title_screen, "UPDATE", Vector2(440, 624),
-		Vector2(180, 40))
+	var update_row := HBoxContainer.new()
+	update_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	update_row.add_theme_constant_override("separation", 20)
+	update_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_vbox.add_child(update_row)
+	update_button = _menu_button(update_row, "UPDATE", Vector2(180, 40))
 	update_button.add_theme_font_size_override("font_size", 20)
 	update_button.visible = false
 	update_button.pressed.connect(_on_update_pressed)
-	update_later_button = _button(title_screen, "LATER", Vector2(640, 624),
-		Vector2(180, 40))
+	update_later_button = _menu_button(update_row, "LATER", Vector2(180, 40))
 	update_later_button.add_theme_font_size_override("font_size", 20)
 	update_later_button.visible = false
 	update_later_button.pressed.connect(_on_update_later)
-	update_restart_button = _button(title_screen, "RESTART",
-		Vector2(440, 624), Vector2(400, 40))
+	update_restart_button = _menu_button(title_vbox, "RESTART",
+		Vector2(400, 40))
 	update_restart_button.add_theme_font_size_override("font_size", 20)
 	update_restart_button.visible = false
 	update_restart_button.pressed.connect(_on_update_restart)
-	_center_label(title_screen, "A fan-made adventure for Tucker. Unofficial - no Marvel assets.",
-		688, 15, Color(0.55, 0.62, 0.72))
 
 	controls_panel = _overlay(hud, Color(0.01, 0.03, 0.06, 0.96))
 	controls_panel.visible = false
-	_center_label(controls_panel, "CONTROLS", 70, 40, Color(0.50, 0.85, 1.0))
+	var controls_vbox := _menu_vbox(controls_panel, 18)
+	_menu_label(controls_vbox, "CONTROLS", 40, Color(0.50, 0.85, 1.0))
 	var controls_text: String = "\n".join([
 		"WASD / Arrows ....... Move          Mouse ............ Look",
 		"Shift ................... Sprint        Space ............ Jump / hold to fly (suited)",
@@ -2202,36 +2258,43 @@ func _build_hud() -> void:
 		"Build order: reactor first, then plating, then boots.",
 		"The cave door will not open until Mark I is built.",
 		"No HUD until Mark II - watch for prompts and hints."])
-	var cl := _center_label(controls_panel, controls_text, 150, 21)
-	cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_button(controls_panel, "CLOSE", Vector2(540, 560), Vector2(200, 50)).pressed.connect(
+	_menu_label(controls_vbox, controls_text, 21)
+	_menu_button(controls_vbox, "CLOSE", Vector2(200, 50)).pressed.connect(
 		func() -> void: controls_panel.visible = false)
 
 	# ---- Pause / death / win ----
 	pause_screen = _overlay(hud, Color(0.01, 0.02, 0.05, 0.82))
 	pause_screen.visible = false
-	_center_label(pause_screen, "PAUSED", 170, 52, Color(0.50, 0.85, 1.0))
-	_center_label(pause_screen, "Game paused.", 240, 20)
-	_button(pause_screen, "RESUME", Vector2(515, 310), Vector2(250, 54)).pressed.connect(_on_resume)
-	_button(pause_screen, "RESTART", Vector2(515, 380), Vector2(250, 54)).pressed.connect(_on_restart)
-	_button(pause_screen, "CONTROLS", Vector2(515, 450), Vector2(250, 54)).pressed.connect(
+	var pause_vbox := _menu_vbox(pause_screen, 16)
+	_menu_label(pause_vbox, "PAUSED", 52, Color(0.50, 0.85, 1.0))
+	_menu_label(pause_vbox, "Game paused.", 20)
+	_menu_spacer(pause_vbox, 18)
+	_menu_button(pause_vbox, "RESUME", Vector2(250, 54)).pressed.connect(_on_resume)
+	_menu_button(pause_vbox, "RESTART", Vector2(250, 54)).pressed.connect(_on_restart)
+	_menu_button(pause_vbox, "CONTROLS", Vector2(250, 54)).pressed.connect(
 		func() -> void: controls_panel.visible = true)
+	_menu_button(pause_vbox, "MAIN MENU", Vector2(250, 54)).pressed.connect(_on_main_menu)
 
 	dead_screen = _overlay(hud, Color(0.10, 0.01, 0.01, 0.85))
 	dead_screen.visible = false
-	_center_label(dead_screen, "SIGNAL LOST", 200, 56, Color(1.0, 0.45, 0.40))
-	_center_label(dead_screen, "Progress is kept. Respawn at your checkpoint.", 282, 20)
-	_button(dead_screen, "RESPAWN", Vector2(515, 350), Vector2(250, 56)).pressed.connect(_on_respawn)
-	_button(dead_screen, "RESTART GAME", Vector2(515, 422), Vector2(250, 50)).pressed.connect(_on_restart)
+	var dead_vbox := _menu_vbox(dead_screen, 16)
+	_menu_label(dead_vbox, "SIGNAL LOST", 56, Color(1.0, 0.45, 0.40))
+	_menu_label(dead_vbox, "Progress is kept. Respawn at your checkpoint.", 20)
+	_menu_spacer(dead_vbox, 18)
+	_menu_button(dead_vbox, "RESPAWN", Vector2(250, 56)).pressed.connect(_on_respawn)
+	_menu_button(dead_vbox, "RESTART GAME", Vector2(250, 50)).pressed.connect(_on_restart)
+	_menu_button(dead_vbox, "MAIN MENU", Vector2(250, 50)).pressed.connect(_on_main_menu)
 
 	win_screen = _overlay(hud, Color(0.01, 0.05, 0.08, 0.88))
 	win_screen.visible = false
-	_center_label(win_screen, "YOU MADE IT OUT", 130, 54, Color(0.65, 0.95, 1.0))
-	win_stats = _center_label(win_screen, "", 230, 23)
-	_center_label(win_screen,
-		"From a box of scraps to the sky.",
-		360, 21, Color(1.0, 0.90, 0.65))
-	_button(win_screen, "PLAY AGAIN", Vector2(515, 440), Vector2(250, 56)).pressed.connect(_on_restart)
+	var win_vbox := _menu_vbox(win_screen, 16)
+	_menu_label(win_vbox, "YOU MADE IT OUT", 54, Color(0.65, 0.95, 1.0))
+	win_stats = _menu_label(win_vbox, "", 23)
+	_menu_label(win_vbox, "From a box of scraps to the sky.",
+		21, Color(1.0, 0.90, 0.65))
+	_menu_spacer(win_vbox, 18)
+	_menu_button(win_vbox, "PLAY AGAIN", Vector2(250, 56)).pressed.connect(_on_restart)
+	_menu_button(win_vbox, "MAIN MENU", Vector2(250, 50)).pressed.connect(_on_main_menu)
 
 # ==================================================================
 # Procedural sounds
@@ -2327,6 +2390,18 @@ func _on_resume() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _on_restart() -> void:
+	get_tree().reload_current_scene()
+
+# Back to the title screen with a completely fresh run behind it.
+# Reloading the scene resets player/quest/inventory/health, pickups,
+# door, turrets and suits in one go; the fresh scene boots into
+# State.TITLE with the mouse visible and gameplay HUD hidden, so
+# START always begins clean. (The game pauses via its state enum,
+# never get_tree().paused, so there is no tree pause to clear.)
+func _on_main_menu() -> void:
+	if update_downloading:
+		return
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().reload_current_scene()
 
 func _on_respawn() -> void:

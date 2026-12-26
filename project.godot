@@ -11,8 +11,8 @@ config_version=5
 [application]
 
 config/name="Iron Man Game"
-config/description="Version 0.1.9 - A fan-made cave-escape adventure. Build Mark I in the cave, escape, then build Mark II and Mark III."
-config/version="0.1.9"
+config/description="Version 0.1.10 - A fan-made cave-escape adventure. Build Mark I in the cave, escape, then build Mark II and Mark III."
+config/version="0.1.10"
 run/main_scene="res://scenes/main.tscn"
 run/max_fps=60
 config/features=PackedStringArray("4.3", "Forward Plus")
