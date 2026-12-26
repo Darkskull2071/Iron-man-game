@@ -1,14 +1,11 @@
 extends Node3D
-## IRON MAN GAME - Version 0.1.8
+## IRON MAN GAME - Version 0.1.7
 ## A fan-made, original cave-escape adventure built entirely from code.
 ## No external assets: every mesh, material, texture, light, sound and UI
 ## element is generated here at runtime (procedural noise textures included).
 ## Open the project in Godot 4.3+ (Forward+ renderer) and press F5.
 ## Graphics quality: F2 cycles Low / Medium / High (default Medium, tuned
 ## for an M2 MacBook Air).
-## v0.1.8: real sun - fake daylight shaft removed; sunlight falls
-## through a crack in the cave roof (sun shadows on in the cave with a
-## zone-tightened shadow camera, Medium still targets 60 fps).
 ## v0.1.7: visual fix (dark matte cave, exposure/bloom tuned, displaced
 ## flat-shaded rock) + HUD only from Mark II on, no timer + performance
 ## pass (instancing, shadow/light gating) targeting 60 fps on an M2 Air
@@ -98,7 +95,6 @@ var impact_fx: GPUParticles3D
 var thruster_fx: GPUParticles3D
 var clouds: Array = []
 var dust_fx: GPUParticles3D
-var shaft_dust_fx: GPUParticles3D
 var sparks_fx: GPUParticles3D
 var zone_timer: float = 0.0
 var flicker_timer: float = 0.0
@@ -569,7 +565,7 @@ func rock_blob(_parent: Node, pos: Vector3, radius: float, material: Material,
 	_add_instance("rock_%d_%d" % [variant, material.get_instance_id()],
 		_rock_meshes[variant], material, Transform3D(basis, pos))
 
-# Translucent beam / cloud volume material (unshaded, no depth write).
+# Translucent fake light shaft / beam volume.
 func shaft_mat(color: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -691,10 +687,8 @@ func _build_environment() -> void:
 	# Low ambient so lamps/forge do the work in the cave; sky reflections
 	# still give metals something to reflect (Forward+).
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.20, 0.17, 0.14)
-	# Slightly up from 0.22 in v0.1.8: sun shadows now occlude the cave
-	# properly, so this replaces the old unshadowed sun flood.
-	env.ambient_light_energy = 0.32
+	env.ambient_light_color = Color(0.16, 0.14, 0.12)
+	env.ambient_light_energy = 0.22
 	# No sky reflections: they turned cave rock into blue chrome. Metals
 	# still read from direct light; outside stays daylight via the sun.
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
@@ -727,12 +721,12 @@ func _build_environment() -> void:
 	env.fog_height_density = 0.004
 	env.fog_sky_affect = 0.2
 	env.volumetric_fog_enabled = true
-	env.volumetric_fog_density = 0.0075
+	env.volumetric_fog_density = 0.006
 	env.volumetric_fog_albedo = Color(0.35, 0.32, 0.28)
 	env.volumetric_fog_emission = Color(0, 0, 0)
 	env.volumetric_fog_emission_energy = 0.0
 	env.volumetric_fog_gi_inject = 0.25
-	env.volumetric_fog_anisotropy = 0.0
+	env.volumetric_fog_anisotropy = 0.2
 	env.volumetric_fog_length = 64.0
 	env.volumetric_fog_detail_spread = 2.0
 	env.volumetric_fog_sky_affect = 0.1
@@ -763,14 +757,9 @@ func _build_environment() -> void:
 	sun_light.light_color = Color(1.0, 0.94, 0.84)
 	sun_light.shadow_enabled = true
 	sun_light.shadow_blur = 1.4
-	# Sunlight in the volumetric fog = the visible god-ray through the
-	# cave-roof crack. (1.0 is the engine default; explicit for clarity.)
-	sun_light.light_volumetric_fog_energy = 1.0
 	sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	# Spawn/title are in the cave: start with the tight cave shadow
-	# camera. _update_zone_perf opens it up outside.
-	sun_light.directional_shadow_max_distance = 44.0
-	sun_light.directional_shadow_split_1 = 0.25
+	sun_light.directional_shadow_max_distance = 96.0
+	sun_light.directional_shadow_split_1 = 0.12
 	add_child(sun_light)
 	# Camera attributes: subtle auto-exposure so cave->daylight feels real.
 	var attrs := CameraAttributesPractical.new()
@@ -808,7 +797,7 @@ func _apply_quality() -> void:
 			env_res.ssil_enabled = false
 			env_res.ssr_enabled = false
 			env_res.volumetric_fog_enabled = true
-			env_res.volumetric_fog_density = 0.0075
+			env_res.volumetric_fog_density = 0.006
 			sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 			RenderingServer.directional_shadow_atlas_set_size(4096, false)
 		2:
@@ -819,7 +808,7 @@ func _apply_quality() -> void:
 			env_res.ssil_enabled = true
 			env_res.ssr_enabled = true
 			env_res.volumetric_fog_enabled = true
-			env_res.volumetric_fog_density = 0.0095
+			env_res.volumetric_fog_density = 0.008
 			sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 			RenderingServer.directional_shadow_atlas_set_size(4096, false)
 	if flashlight_node:
@@ -832,10 +821,7 @@ func _apply_quality() -> void:
 	_update_zone_perf()
 
 # Zone-gated rendering work, refreshed 4x/sec. Invisible savings:
-# - Sun shadows stay ON in the cave (the roof crack only shapes a real
-#   light patch if the ceiling occludes the rest), but the shadow
-#   camera tightens there: casters are opt-in and few, so the map is
-#   cheap, and a 44 m camera makes the patch edge crisper than 96 m.
+# - Sun shadow map only renders outside the cave (ceiling blocks it inside).
 # - Forge omni shadow only renders near the cave (range 11 m).
 # - Dust/sparks only simulate in the cave; pickup lights only near player.
 func _update_zone_perf() -> void:
@@ -843,19 +829,11 @@ func _update_zone_perf() -> void:
 		return
 	var pz: float = player.position.z
 	if sun_light:
-		sun_light.shadow_enabled = true
-		if pz > -13.0: # in the cave: tight camera, crisper sun patch
-			sun_light.directional_shadow_max_distance = 44.0
-			sun_light.directional_shadow_split_1 = 0.25
-		else: # tunnel/outside: cover the valley, trees, workshop
-			sun_light.directional_shadow_max_distance = 96.0
-			sun_light.directional_shadow_split_1 = 0.12
+		sun_light.shadow_enabled = pz < -8.0
 	if forge_light:
 		forge_light.shadow_enabled = quality_level > 0 and pz > -36.0
 	if dust_fx:
 		dust_fx.emitting = pz > -20.0
-	if shaft_dust_fx:
-		shaft_dust_fx.emitting = pz > -20.0
 	if sparks_fx:
 		sparks_fx.emitting = pz > -20.0
 	for pk in pickups:
@@ -1078,61 +1056,7 @@ func _build_cave() -> void:
 	var floor_mat := tex_mat(Color(0.36, 0.32, 0.27), "floor", 1.0, 0.0, 0.38)
 	# Floor, ceiling, walls. Cave spans x -15..15, z -13..13, height 7.
 	box(self, Vector3(0, -0.5, 0), Vector3(31, 1, 27), floor_mat)
-	# Ceiling in four slabs around a crack (x 1.35..4.85, z 8.5..11.5)
-	# so real sunlight falls through it. Sun direction is roughly
-	# (0.36, -0.74, -0.57), which throws the floor patch to about
-	# (6.5, 0, 4.5) - where the old fake shaft slab used to sit.
-	box(self, Vector3(-7.075, 7.2, 0), Vector3(16.85, 1, 27), rock_dark, true, Vector3.ZERO, true)
-	box(self, Vector3(10.175, 7.2, 0), Vector3(10.65, 1, 27), rock_dark, true, Vector3.ZERO, true)
-	box(self, Vector3(3.1, 7.2, -2.5), Vector3(3.5, 1, 22), rock_dark, true, Vector3.ZERO, true)
-	box(self, Vector3(3.1, 7.2, 12.5), Vector3(3.5, 1, 2), rock_dark, true, Vector3.ZERO, true)
-	# Invisible plug over the crack: light gets in, the player does not
-	# get out this way (Mark I burst flight must not skip the door).
-	var crack_body := StaticBody3D.new()
-	var crack_shape := CollisionShape3D.new()
-	var crack_box := BoxShape3D.new()
-	crack_box.size = Vector3(3.5, 1.0, 3.0)
-	crack_shape.shape = crack_box
-	crack_body.add_child(crack_shape)
-	crack_body.position = Vector3(3.1, 7.2, 10.0)
-	add_child(crack_body)
-	# Broken rim rocks around the crack. Unlike the instanced decor
-	# these are individual shadow casters, so they dapple the edge of
-	# the sun patch and break up the rectangular hole against the sky.
-	_ensure_rock_meshes()
-	for i in range(16):
-		var ang: float = float(i) / 16.0 * TAU
-		var rmi := MeshInstance3D.new()
-		rmi.mesh = _rock_meshes[rng.randi_range(0, _rock_meshes.size() - 1)]
-		rmi.material_override = rock_dark if i % 2 == 0 else rock
-		rmi.position = Vector3(
-			3.1 + cos(ang) * rng.randf_range(1.55, 1.95),
-			rng.randf_range(6.85, 7.35),
-			10.0 + sin(ang) * rng.randf_range(1.30, 1.70))
-		rmi.rotation = Vector3(rng.randf_range(-0.9, 0.9),
-			rng.randf_range(0, TAU), rng.randf_range(-0.9, 0.9))
-		var rs: float = rng.randf_range(0.32, 0.58)
-		rmi.scale = Vector3(rs * rng.randf_range(0.9, 1.3), rs * 0.62,
-			rs * rng.randf_range(0.9, 1.3))
-		rmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		add_child(rmi)
-	# Larger boulders on top around the crack, silhouetted against the
-	# sky when you look up through it.
-	for i in range(6):
-		var ang2: float = float(i) / 6.0 * TAU + 0.4
-		var bmi := MeshInstance3D.new()
-		bmi.mesh = _rock_meshes[rng.randi_range(0, _rock_meshes.size() - 1)]
-		bmi.material_override = rock_dark
-		bmi.position = Vector3(
-			3.1 + cos(ang2) * rng.randf_range(2.6, 3.2),
-			7.75,
-			10.0 + sin(ang2) * rng.randf_range(2.3, 2.9))
-		bmi.rotation = Vector3(rng.randf_range(-0.6, 0.6),
-			rng.randf_range(0, TAU), rng.randf_range(-0.6, 0.6))
-		var bs2: float = rng.randf_range(0.7, 1.1)
-		bmi.scale = Vector3(bs2, bs2 * 0.65, bs2)
-		bmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		add_child(bmi)
+	box(self, Vector3(0, 7.2, 0), Vector3(31, 1, 27), rock_dark, true, Vector3.ZERO, true)
 	box(self, Vector3(0, 3.5, 13.5), Vector3(31, 8, 1), rock, true, Vector3.ZERO, true) # south
 	box(self, Vector3(-15.5, 3.5, 0), Vector3(1, 8, 27), rock, true, Vector3.ZERO, true) # west
 	box(self, Vector3(15.5, 3.5, 0), Vector3(1, 8, 27), rock, true, Vector3.ZERO, true) # east
@@ -1158,20 +1082,14 @@ func _build_cave() -> void:
 			rock_dark if i % 2 == 0 else rock, rng.randf_range(0.6, 1.15))
 	# Ceiling rocks so the roof reads as stone, not a slab.
 	for i in range(46):
-		var cp := Vector3(rng.randf_range(-14.5, 14.5), 7.05,
-			rng.randf_range(-12.5, 12.5))
-		if cp.x > 0.4 and cp.x < 5.8 and cp.z > 7.6 and cp.z < 12.4:
-			continue # keep the sun crack clear
-		rock_blob(self, cp, rng.randf_range(0.7, 1.7), rock_dark, 0.55)
+		rock_blob(self, Vector3(rng.randf_range(-14.5, 14.5), 7.05,
+			rng.randf_range(-12.5, 12.5)), rng.randf_range(0.7, 1.7), rock_dark, 0.55)
 	# Stalactites + stalagmites: instanced cones (was 134 cylinder draws).
 	for i in range(52):
 		var h: float = rng.randf_range(0.9, 2.9)
 		var px: float = rng.randf_range(-14, 14)
 		var pz: float = rng.randf_range(-12, 12)
 		var base_r: float = rng.randf_range(0.30, 0.55)
-		if px > 0.7 and px < 5.5 and pz > 7.9 and pz < 12.1:
-			continue # nothing hangs in the sun crack (it would not
-			# cast a shadow, so light would leak through it)
 		_add_instance("stalactites", _cone_mesh(true), rock_dark,
 			Transform3D(Basis.from_scale(Vector3(base_r * 2.0, h, base_r * 2.0)),
 				Vector3(px, 7.0 - h * 0.5, pz)))
@@ -1407,7 +1325,7 @@ func _build_cave() -> void:
 			tex_mat(Color(0.30, 0.32, 0.34), "metal", 0.5, 0.8))
 		sphere(self, p, 0.14, mat(Color(1.0, 0.85, 0.55), 0.3, 0, 2.4))
 		glow_sprite(self, p, Color(1.0, 0.82, 0.52, 0.38), 1.7)
-		var lamp := omni(self, p + Vector3(0, -0.3, 0), Color(1.0, 0.82, 0.55), 1.4, 9.5)
+		var lamp := omni(self, p + Vector3(0, -0.3, 0), Color(1.0, 0.82, 0.55), 1.25, 9.5)
 		lamp.light_volumetric_fog_energy = 0.55
 	# Wall cables + a humming generator (east wall).
 	box(self, Vector3(14.2, 1.0, 2), Vector3(1.2, 2.0, 3.2),
@@ -1421,23 +1339,12 @@ func _build_cave() -> void:
 	glow_sprite(self, Vector3(13.45, 1.7, 1.6), Color(0.6, 0.95, 0.6, 0.4), 1.1)
 	omni(self, Vector3(12.6, 2.0, 2), Color(0.7, 0.85, 0.7), 0.6, 6.0)
 	shadow_blob(self, Vector3(14.2, 0, 2), 1.9)
-	# Dust motes concentrated in the real sun beam (roof crack to floor
-	# patch) so the god-ray reads in the air, not just on the floor.
-	# The emitter is aimed at the crack; local +Z runs crack -> patch.
-	shaft_dust_fx = make_particles(self, Vector3(4.8, 3.6, 7.25), 90, 9.0,
-		0.02, _particle_mat(Color(1.0, 0.94, 0.80, 0.75)), 6.0)
-	shaft_dust_fx.look_at(Vector3(3.1, 7.2, 10.0), Vector3.UP)
-	var shaft_pm := ParticleProcessMaterial.new()
-	shaft_pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	shaft_pm.emission_box_extents = Vector3(1.35, 0.95, 4.2)
-	shaft_pm.direction = Vector3(0, 0, 1)
-	shaft_pm.spread = 30.0
-	shaft_pm.gravity = Vector3.ZERO
-	shaft_pm.initial_velocity_min = 0.04
-	shaft_pm.initial_velocity_max = 0.16
-	shaft_pm.scale_min = 0.6
-	shaft_pm.scale_max = 1.5
-	shaft_dust_fx.process_material = shaft_pm
+	# Fake daylight shaft through a crack in the cave roof.
+	var shaft := cylinder(self, Vector3(6.5, 3.6, 4.5), 0.55, 2.1, 7.4,
+		shaft_mat(Color(1.0, 0.94, 0.78, 0.025)), Vector3(0.16, 0, 0.22))
+	shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var shaft_light := omni(self, Vector3(6.5, 2.2, 4.5), Color(1.0, 0.94, 0.80), 0.35, 6.0)
+	shaft_light.light_volumetric_fog_energy = 0.5
 
 func _build_workbench(pos: Vector3, rot_y: float) -> void:
 	var bench := Node3D.new()
@@ -2909,7 +2816,7 @@ func _update_hud() -> void:
 # Auto-updater (v0.1.7, install path re-audited for the 0.1.6 -> 0.1.7
 # in-editor update: staged extract, backup, copy-over, rollback)
 # On launch the title screen quietly checks UPDATE_MANIFEST_URL for a
-# JSON manifest: {"version": "0.1.8", "url": "https://.../game.zip",
+# JSON manifest: {"version": "0.1.7", "url": "https://.../game.zip",
 # "notes": "..."}. If a newer version exists the player can click
 # UPDATE; the zip is downloaded, validated, backed up over, and copied
 # over the project folder, then the game asks for a restart.
@@ -3234,8 +3141,6 @@ func _install_update() -> String:
 	elif entries.has("project.godot"):
 		prefix = ""
 	else:
-		# GitHub branch archive: single top folder like
-		# "Iron-man-game-main/project.godot".
 		for entry in entries:
 			if entry.ends_with("/project.godot") \
 					and entry.count("/") == 1:

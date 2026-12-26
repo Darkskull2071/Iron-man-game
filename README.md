@@ -1,4 +1,4 @@
-# IRON MAN GAME — Version 0.1.8
+# IRON MAN GAME — Version 0.1.7
 
 A fan-made, original cave-escape adventure for Tucker, built in **Godot 4.x**
 (**Forward+** renderer) with **zero external assets** — every mesh, material,
@@ -129,7 +129,7 @@ No more manual zip downloads. The game updates itself:
    In an exported build it restarts itself.
 
 Hosting: Friday hosts each release zip plus a small `latest.json`
-manifest (`{"version": "0.1.8", "url": "https://.../iron-man-game-v0.1.8.zip",
+manifest (`{"version": "0.1.7", "url": "https://.../iron-man-game-v0.1.7.zip",
 "notes": "..."}`); the game reads the manifest URL set in
 `UPDATE_MANIFEST_URL` at the top of the updater section in
 `scripts/main.gd`. The plan is to move hosting to a GitHub repo later —
@@ -147,7 +147,7 @@ In Godot: **Project → Export…**, add a preset for your platform
 
 ```
 iron-man-game/
-├── project.godot        # Godot 4 project (v0.1.8, Forward+), input actions here
+├── project.godot        # Godot 4 project (v0.1.7, Forward+), input actions here
 ├── icon.svg             # Project icon
 ├── scenes/main.tscn     # Single scene; everything is built by the script
 ├── scripts/main.gd      # The whole game: world, player, HUD, quests
@@ -167,26 +167,6 @@ Design reference only — all code and assets here are original:
   https://en.wikipedia.org/wiki/Iron_Man's_armor_(Marvel_Cinematic_Universe)
 - Godot 4 FPS controller patterns (CharacterBody3D + head pivot):
   https://kamera25.github.io/godot_recipes/4.x/g101/3d/101_3d_07/index.html
-
-## Version 0.1.8 — real sun in the cave
-
-- The fake daylight shaft (a translucent cone that read as a solid
-  pale slab) and its helper light are gone.
-- The cave ceiling now has a real crack in it, ringed with broken rim
-  rocks. The actual sun shines through it and throws a dappled light
-  patch on the cave floor where the fake shaft used to sit; looking up
-  through the crack you see sky and boulders. An invisible plug keeps
-  the player from flying out through it and skipping the locked door.
-- Sun shadows now stay on inside the cave (the roof has to occlude
-  everything except the crack), with the shadow camera tightened to
-  44 m in the cave for a crisper patch and opened back to 96 m
-  outside. Shadow casters were already opt-in and few, so Medium
-  still targets 60 fps on the M2 Air.
-- Volumetric fog slightly denser with neutral anisotropy so the beam
-  reads as a god-ray from the side, plus dust motes drifting in the
-  beam itself. Ambient and lamp light nudged up a little to replace
-  the old unshadowed sun flood; the cave stays dark and moody.
-- Gameplay, HUD-from-Mark-II, quality tiers and updater unchanged.
 
 ## Version 0.1.7 — visual fix + Mark II HUD
 
@@ -256,8 +236,7 @@ Design reference only — all code and assets here are original:
   concrete, grass/dirt — with normal maps and roughness variation, applied
   triplanar on scenery so boxes stop looking like flat plastic.
 - Organic cave: rock blobs, stalactites/stalagmites, pillars, rubble,
-  pebble scatter, dust motes (including in the sun beam), forge sparks,
-  contact shadows.
+  pebble scatter, dust motes, forge sparks, light shafts, contact shadows.
 - Outside: distant snow-capped mountains, drifting clouds, layered pines,
   grass tufts (MultiMesh), detailed workshop with emissive trim.
 - Detailed first-person gauntlets (segments, fingers, glowing palm
