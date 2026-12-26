@@ -723,11 +723,11 @@ func _ensure_kenney_assets() -> void:
 		"machine_generator.glb", "desk_computerScreen.glb",
 		"rock_crystals.glb", "chest.glb", "bedroll.glb", "box.glb",
 		"tool-hammer.glb", "metal-panel.glb", "Textures/colormap.png"]
-	for name in names:
-		var dst := "user://kenney/" + name
+	for asset_name in names:
+		var dst: String = "user://kenney/" + asset_name
 		if FileAccess.file_exists(dst):
 			continue
-		var src := "res://assets/kenney_b64/" + name + ".b64.txt"
+		var src: String = "res://assets/kenney_b64/" + asset_name + ".b64.txt"
 		if not FileAccess.file_exists(src):
 			continue
 		var b64 := FileAccess.get_file_as_string(src)
