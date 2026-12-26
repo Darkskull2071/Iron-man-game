@@ -1,11 +1,21 @@
 extends Node3D
-## IRON MAN GAME - Version 0.1.10
-## A fan-made, original cave-escape adventure built entirely from code.
-## No external assets: every mesh, material, texture, light, sound and UI
-## element is generated here at runtime (procedural noise textures included).
+## IRON MAN GAME - Version 0.1.11
+## A fan-made, original cave-escape adventure built almost entirely from
+## code: procedural meshes/materials/textures/sounds, plus a handful of
+## real CC0 models by Kenney (www.kenney.nl) in assets/kenney_b64/ - see
+## README credits. No Marvel/Disney assets; original homage styling.
 ## Open the project in Godot 4.3+ (Forward+ renderer) and press F5.
 ## Graphics quality: F2 cycles Low / Medium / High (default Medium, tuned
 ## for an M2 MacBook Air).
+## v0.1.11: THE BIG ONE. First-person player model (look down: torso,
+## arms, legs, boots - plain clothes, then Mark I/II/III armor, walk
+## swing + flight pose). Red glow balls removed from pickups/door
+## lamp. Real Kenney CC0 models: tunnel turrets, fuel drums, generator,
+## bench screens, crystal clusters, chest, bedroll, crates, scrap
+## panels, hammer. Sound pass: cave drips, forge crackle + fire loop,
+## generator hum, metal clanks, suit-up servo, repulsor/flame/thruster,
+## turret zaps, door alarm. Mark I escape polish: alarm lights, smoke,
+## camera shake, daylight flash on escape. No guards (yet).
 ## v0.1.10: title/pause menu cleanup - centered title, subtitle and
 ## story/footer lines removed, MAIN MENU button on pause/death/win
 ## screens, menus rebuilt on containers so they center at any size.
@@ -36,6 +46,22 @@ var gauntlet_r: Node3D
 var palm_l: MeshInstance3D
 var palm_r: MeshInstance3D
 var chest_glow: MeshInstance3D
+var body_root: Node3D
+var body_parts: Array = []      # MeshInstance3D, recolored by name
+var hip_l: Node3D
+var hip_r: Node3D
+var shin_l: Node3D
+var shin_r: Node3D
+var arm_l: Node3D
+var arm_r: Node3D
+var bare_arm_l: Node3D
+var bare_arm_r: Node3D
+var body_reactor: MeshInstance3D
+var walk_phase: float = 0.0
+var move_amount: float = 0.0
+var flight_amount: float = 0.0
+var was_flying: bool = false
+var shake: float = 0.0
 var yaw: float = 0.0
 var pitch: float = 0.0
 var health: float = 100.0
@@ -110,6 +136,13 @@ var _progress_cache: int = -1
 var quality_level: int = 1 # 0 Low, 1 Medium (M2 Air default), 2 High
 const QUALITY_NAMES: Array = ["LOW", "MEDIUM", "HIGH"]
 var beam_mesh: MeshInstance3D
+var door_alarm_light: OmniLight3D
+var tunnel_lamps: Array = []
+var smoke_fx: GPUParticles3D
+var drip_timer: float = 5.0
+var crackle_timer: float = 1.0
+var alarm_timer: float = 0.0
+var flash_rect: ColorRect
 var beam_timer: float = 0.0
 var rng := RandomNumberGenerator.new()
 
@@ -669,6 +702,84 @@ func omni(parent: Node, pos: Vector3, color: Color, energy_v: float,
 	parent.add_child(l)
 	return l
 
+# ------------------------------------------------------------------
+# Real CC0 models (Kenney, www.kenney.nl). They ship base64-encoded
+# as .b64.txt under assets/kenney_b64/ because the update channel
+# (GitHub) only carries text files through our push path; on first
+# use each model is decoded to user://kenney/ and loaded from there
+# with GLTFDocument. Space Kit GLBs bake a (2, 0, 1.5) root offset
+# into the scene node; space_kit=true cancels it. Survival Kit
+# models are mini-scale (~0.3 units) and reference
+# Textures/colormap.png beside them (decoded too, same layout).
+# Missing files degrade to an empty node instead of crashing, so a
+# partial update can never brick the game.
+var _model_cache: Dictionary = {}
+var _kenney_ready := false
+func _ensure_kenney_assets() -> void:
+	if _kenney_ready:
+		return
+	_kenney_ready = true
+	var names := ["turret_single.glb", "barrel.glb",
+		"machine_generator.glb", "desk_computerScreen.glb",
+		"rock_crystals.glb", "chest.glb", "bedroll.glb", "box.glb",
+		"tool-hammer.glb", "metal-panel.glb", "Textures/colormap.png"]
+	for name in names:
+		var dst := "user://kenney/" + name
+		if FileAccess.file_exists(dst):
+			continue
+		var src := "res://assets/kenney_b64/" + name + ".b64.txt"
+		if not FileAccess.file_exists(src):
+			continue
+		var b64 := FileAccess.get_file_as_string(src)
+		var bytes := Marshalls.base64_to_raw(b64.strip_edges())
+		DirAccess.make_dir_recursive_absolute(
+			ProjectSettings.globalize_path(dst.get_base_dir()))
+		var f := FileAccess.open(dst, FileAccess.WRITE)
+		if f:
+			f.store_buffer(bytes)
+			f.close()
+func _load_kenney_scene(file_name: String) -> PackedScene:
+	_ensure_kenney_assets()
+	var disk_path := ProjectSettings.globalize_path(
+		"user://kenney/" + file_name)
+	if not FileAccess.file_exists("user://kenney/" + file_name):
+		return null
+	var doc := GLTFDocument.new()
+	var state := GLTFState.new()
+	if doc.append_from_file(disk_path, state) != OK:
+		return null
+	var scene := PackedScene.new()
+	if scene.pack(doc.generate_scene(state)) != OK:
+		return null
+	return scene
+func _place_model(parent: Node, pos: Vector3, file_name: String,
+		scale_v: float, rot_y: float = 0.0, space_kit: bool = false,
+		cast: bool = true) -> Node3D:
+	var wrap := Node3D.new()
+	wrap.position = pos
+	wrap.rotation.y = rot_y
+	wrap.scale = Vector3.ONE * scale_v
+	parent.add_child(wrap)
+	if not _model_cache.has(file_name):
+		_model_cache[file_name] = _load_kenney_scene(file_name)
+	var scene: PackedScene = _model_cache[file_name]
+	if scene == null:
+		return wrap
+	var inst: Node = scene.instantiate()
+	if space_kit and inst is Node3D:
+		(inst as Node3D).position = Vector3(-2.0, 0.0, -1.5)
+	wrap.add_child(inst)
+	if cast:
+		_set_cast_shadow(inst)
+	return wrap
+
+func _set_cast_shadow(node: Node) -> void:
+	if node is MeshInstance3D:
+		(node as MeshInstance3D).cast_shadow = \
+			GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	for child in node.get_children():
+		_set_cast_shadow(child)
+
 # ==================================================================
 # Environment / lighting
 # ==================================================================
@@ -947,6 +1058,10 @@ func _build_player() -> void:
 	flashlight_node.spot_angle = 34.0
 	flashlight_node.spot_attenuation = 1.1
 	flashlight_node.shadow_enabled = true
+	# Body meshes live on visual layer 2 as well as 1; the flashlight
+	# ignores layer 2 as a shadow caster so your own torso never
+	# blacks out the beam. Sun/forge shadows still see the body.
+	flashlight_node.shadow_caster_mask = ((1 << 20) - 1) & ~2
 	flashlight_node.visible = false
 	head.add_child(flashlight_node)
 	# First-person gauntlets: segmented armor, fingers, glowing palm
@@ -1007,6 +1122,23 @@ func _build_player() -> void:
 	ipm.scale_max = 1.4
 	ipm.scale_curve = _scale_curve([Vector2(0, 1.0), Vector2(1, 0.1)])
 	impact_fx.process_material = ipm
+	# Grey smoke while burning through the cave door.
+	smoke_fx = make_particles(self, Vector3(0, 2.6, -13.0), 46, 1.5,
+		0.16, _particle_mat(Color(0.32, 0.30, 0.29, 0.5)), 7.0)
+	smoke_fx.local_coords = false
+	smoke_fx.emitting = false
+	var spm := ParticleProcessMaterial.new()
+	spm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	spm.emission_box_extents = Vector3(1.5, 1.7, 0.2)
+	spm.direction = Vector3(0, 1, 0.35)
+	spm.spread = 24.0
+	spm.gravity = Vector3(0, 0.7, 0)
+	spm.initial_velocity_min = 0.7
+	spm.initial_velocity_max = 1.6
+	spm.scale_min = 0.8
+	spm.scale_max = 2.2
+	spm.scale_curve = _scale_curve([Vector2(0, 0.4), Vector2(1, 1.6)])
+	smoke_fx.process_material = spm
 	# Boot thruster particles while flying.
 	thruster_fx = make_particles(player, Vector3(0, 0.15, 0), 80, 0.42, 0.07,
 		_particle_mat(Color(0.55, 0.85, 1.0), 2.6), 8.0)
@@ -1025,6 +1157,199 @@ func _build_player() -> void:
 	tpm.scale_curve = _scale_curve([Vector2(0, 1.0), Vector2(1, 0.05)])
 	thruster_fx.process_material = tpm
 	add_child(player)
+	_build_body()
+
+# ==================================================================
+# First-person player model (v0.1.11). Attached to the player body
+# (not the head) so yaw follows movement and looking down reveals
+# torso/arms/legs/boots. No head mesh - the camera sits inside it.
+# Parts are named Armor/Legs/Accent/Boots/Skin/Dark and recolored
+# per suit state in _equip_suit, exactly like the gauntlets.
+# ==================================================================
+func _body_part(parent: Node3D, part_name: String, pos: Vector3,
+		size: Vector3, material: Material,
+		rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mi := box(parent, pos, size, material, false, rot, true)
+	mi.name = part_name
+	mi.layers = 3 # layers 1+2 (see flashlight shadow mask above)
+	body_parts.append(mi)
+	return mi
+
+func _build_body() -> void:
+	body_root = Node3D.new()
+	player.add_child(body_root)
+	var cloth := mat(Color(0.16, 0.20, 0.24), 0.95)
+	var pants := mat(Color(0.13, 0.13, 0.16), 0.95)
+	var skin := mat(Color(0.78, 0.58, 0.44), 0.75)
+	var dark := mat(Color(0.10, 0.10, 0.11), 0.7, 0.4)
+	# Torso: pelvis, abdomen with accent bands, chest + pec plates.
+	_body_part(body_root, "Legs", Vector3(0, 0.92, 0),
+		Vector3(0.40, 0.24, 0.26), pants)
+	_body_part(body_root, "Armor", Vector3(0, 1.10, -0.01),
+		Vector3(0.42, 0.22, 0.27), cloth)
+	_body_part(body_root, "Accent", Vector3(0, 1.04, -0.15),
+		Vector3(0.36, 0.05, 0.04), dark)
+	_body_part(body_root, "Accent", Vector3(0, 1.15, -0.15),
+		Vector3(0.36, 0.05, 0.04), dark)
+	_body_part(body_root, "Armor", Vector3(0, 1.32, -0.02),
+		Vector3(0.54, 0.34, 0.30), cloth)
+	_body_part(body_root, "Armor", Vector3(-0.14, 1.38, -0.185),
+		Vector3(0.24, 0.22, 0.06), cloth, Vector3(-0.08, 0.10, 0))
+	_body_part(body_root, "Armor", Vector3(0.14, 1.38, -0.185),
+		Vector3(0.24, 0.22, 0.06), cloth, Vector3(-0.08, -0.10, 0))
+	_body_part(body_root, "Accent", Vector3(0, 1.30, -0.20),
+		Vector3(0.08, 0.30, 0.05), dark)
+	# Chest reactor (suited only; the camera glow sprite is separate).
+	body_reactor = cylinder(body_root, Vector3(0, 1.40, -0.215),
+		0.045, 0.045, 0.03, mat(Color(0.65, 0.92, 1.0), 0.2, 0, 3.2),
+		Vector3(PI / 2.0, 0, 0))
+	body_reactor.layers = 3
+	body_reactor.visible = false
+	# Neck stub (skin bare, dark seal when suited - recolored as Skin).
+	var neck := cylinder(body_root, Vector3(0, 1.52, 0), 0.085, 0.10,
+		0.14, skin)
+	neck.name = "Skin"
+	neck.layers = 3
+	neck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	body_parts.append(neck)
+	# Arms: pauldron + upper arm pivots. Suited, the pivots rotate
+	# forward so the upper arms reach toward the camera gauntlets
+	# (the gauntlets ARE the forearms). Bare, cloth sleeves + skin
+	# forearms/hands hang and swing instead - never four arms.
+	for side_i in range(2):
+		var side: float = -1.0 if side_i == 0 else 1.0
+		var pauldron := sphere(body_root, Vector3(0.34 * side, 1.44, 0),
+			0.15, cloth, Vector3(1.0, 0.8, 1.0), true)
+		pauldron.name = "Armor"
+		pauldron.layers = 3
+		body_parts.append(pauldron)
+		var arm_pivot := Node3D.new()
+		arm_pivot.position = Vector3(0.36 * side, 1.42, 0)
+		body_root.add_child(arm_pivot)
+		_body_part(arm_pivot, "Armor", Vector3(0, -0.16, 0),
+			Vector3(0.15, 0.34, 0.16), cloth)
+		var elbow := sphere(arm_pivot, Vector3(0, -0.34, 0), 0.075,
+			dark, Vector3.ONE, true)
+		elbow.name = "Dark"
+		elbow.layers = 3
+		body_parts.append(elbow)
+		var bare := Node3D.new()
+		bare.position = Vector3(0, -0.34, 0)
+		arm_pivot.add_child(bare)
+		_body_part(bare, "Skin", Vector3(0, -0.14, -0.02),
+			Vector3(0.11, 0.28, 0.11), skin)
+		_body_part(bare, "Skin", Vector3(0, -0.34, -0.03),
+			Vector3(0.10, 0.13, 0.05), skin)
+		if side_i == 0:
+			arm_l = arm_pivot
+			bare_arm_l = bare
+		else:
+			arm_r = arm_pivot
+			bare_arm_r = bare
+	# Legs: hip pivots -> thigh, shin pivots -> shin + boot.
+	# Hip 0.86 - shin pivot 0.42 - boot center 0.385 = boot sole at 0.
+	for leg_i in range(2):
+		var leg_side: float = -1.0 if leg_i == 0 else 1.0
+		var hip := Node3D.new()
+		hip.position = Vector3(0.15 * leg_side, 0.86, 0)
+		body_root.add_child(hip)
+		_body_part(hip, "Legs", Vector3(0, -0.20, 0),
+			Vector3(0.19, 0.40, 0.21), pants)
+		_body_part(hip, "Accent", Vector3(0, -0.42, -0.03),
+			Vector3(0.16, 0.14, 0.18), dark)
+		var shin := Node3D.new()
+		shin.position = Vector3(0, -0.42, 0)
+		hip.add_child(shin)
+		_body_part(shin, "Legs", Vector3(0, -0.17, 0.01),
+			Vector3(0.16, 0.34, 0.18), pants)
+		_body_part(shin, "Boots", Vector3(0, -0.385, -0.06),
+			Vector3(0.17, 0.11, 0.30), dark)
+		if leg_i == 0:
+			hip_l = hip
+			shin_l = shin
+		else:
+			hip_r = hip
+			shin_r = shin
+	_apply_body_suit(0)
+
+# Recolor/rescale the body for a suit state (0 = plain clothes).
+func _apply_body_suit(mark: int) -> void:
+	if body_root == null:
+		return
+	var armor_m: Material
+	var legs_m: Material
+	var accent_m: Material
+	var boots_m: Material
+	var skin_m: Material
+	if mark == 0:
+		armor_m = mat(Color(0.16, 0.20, 0.24), 0.95) # dark shirt
+		legs_m = mat(Color(0.13, 0.13, 0.16), 0.95)  # dark pants
+		accent_m = mat(Color(0.10, 0.10, 0.11), 0.8) # belt/trim
+		boots_m = mat(Color(0.08, 0.08, 0.09), 0.85) # shoes
+		skin_m = mat(Color(0.78, 0.58, 0.44), 0.75)
+	else:
+		armor_m = tex_mat(_tint(SUIT_COLORS[mark]), "suit", 0.55, 0.80)
+		legs_m = armor_m
+		accent_m = tex_mat(_tint(SUIT_ACCENT[mark]), "suit", 0.55, 0.80)
+		boots_m = tex_mat(_tint(SUIT_COLORS[mark], 1.15), "suit", 0.6, 0.8)
+		skin_m = mat(Color(0.10, 0.10, 0.11), 0.7, 0.4) # neck seal
+	var dark_m := mat(Color(0.10, 0.10, 0.11), 0.7, 0.4)
+	for part in body_parts:
+		var mi := part as MeshInstance3D
+		match str(mi.name):
+			"Armor": mi.material_override = armor_m
+			"Legs": mi.material_override = legs_m
+			"Accent": mi.material_override = accent_m
+			"Boots": mi.material_override = boots_m
+			"Skin": mi.material_override = skin_m
+			_: mi.material_override = dark_m
+	bare_arm_l.visible = mark == 0
+	bare_arm_r.visible = mark == 0
+	body_reactor.visible = mark > 0
+	# Bulk per Mark: Mark I is a scrap-metal fridge, II sleek, III trim.
+	match mark:
+		0: body_root.scale = Vector3(0.92, 0.98, 0.92)
+		1: body_root.scale = Vector3(1.15, 1.04, 1.15)
+		2: body_root.scale = Vector3(0.96, 1.0, 0.96)
+		3: body_root.scale = Vector3(1.02, 1.0, 1.02)
+
+# Procedural walk/flight animation for the body. Cheap trig only.
+func _update_body(delta: float, flying: bool, wish_len: float,
+		speed: float) -> void:
+	if body_root == null:
+		return
+	var grounded: bool = player.is_on_floor()
+	var moving: bool = grounded and wish_len > 0.1
+	move_amount = move_toward(move_amount, 1.0 if moving else 0.0,
+		delta * 6.0)
+	flight_amount = move_toward(flight_amount, 1.0 if flying else 0.0,
+		delta * 3.5)
+	if moving:
+		walk_phase += delta * speed * 1.85
+	var swing: float = sin(walk_phase) * 0.55 * move_amount
+	var air_bend: float = 0.0 if grounded else 0.35
+	# Legs: opposite swing, knees bend on the recovery half-cycle;
+	# in flight they straighten and trail behind the lean.
+	var trail: float = -0.28 * flight_amount
+	hip_l.rotation.x = lerpf(swing + air_bend * 0.4, trail, flight_amount)
+	hip_r.rotation.x = lerpf(-swing + air_bend * 0.15, trail * 0.85,
+		flight_amount)
+	shin_l.rotation.x = lerpf(
+		-maxf(0.0, sin(walk_phase - 1.1)) * 0.75 * move_amount - air_bend,
+		-0.08, flight_amount)
+	shin_r.rotation.x = lerpf(
+		-maxf(0.0, sin(walk_phase + PI - 1.1)) * 0.75 * move_amount
+		- air_bend * 0.6, -0.08, flight_amount)
+	# Arms: bare arms counter-swing; suited arms reach forward to the
+	# gauntlets, then drop back as flight stabilizers.
+	var arm_base: float = 0.15 if suit == 0 else 0.85
+	var arm_swing: float = swing * (0.7 if suit == 0 else 0.12)
+	arm_l.rotation.x = lerpf(arm_base - arm_swing, 0.30, flight_amount)
+	arm_r.rotation.x = lerpf(arm_base + arm_swing, 0.30, flight_amount)
+	# Body bob while walking; forward lean in flight, tied to pitch.
+	body_root.position.y = absf(sin(walk_phase)) * 0.03 * move_amount
+	var lean: float = clampf(-0.38 + pitch * 0.35, -0.85, 0.10)
+	body_root.rotation.x = lean * flight_amount
 
 # One detailed first-person gauntlet. side = -1 left, +1 right.
 # Parts are named Armor/Accent so _equip_suit can recolor per Mark.
@@ -1350,9 +1675,15 @@ func _build_cave() -> void:
 			tex_mat(Color(0.36, 0.38, 0.42), "metal", 0.60, 0.75), false)
 	box(self, Vector3(0, 3.55, -13.2), Vector3(3.8, 0.3, 0.08),
 		mat(Color(0.95, 0.58, 0.10), 0.6, 0.1, 0.55), false)
-	omni(self, Vector3(0, 4.6, -11.5), Color(1.0, 0.35, 0.2), 1.1, 6.5) # red warning lamp
-	sphere(self, Vector3(0, 4.6, -12.9), 0.12, mat(Color(1, 0.25, 0.15), 0.3, 0, 3.0))
-	glow_sprite(self, Vector3(0, 4.6, -12.75), Color(1.0, 0.30, 0.18, 0.40), 1.1)
+	# Warning lamp fixture above the door (v0.1.11: no more red ball -
+	# a dark housing with a small emissive lens; light pulses as an
+	# alarm once Mark I is online, see _process).
+	door_alarm_light = omni(self, Vector3(0, 4.6, -11.5),
+		Color(1.0, 0.35, 0.2), 0.55, 6.5)
+	box(self, Vector3(0, 4.62, -13.08), Vector3(0.38, 0.24, 0.16),
+		mat(Color(0.14, 0.14, 0.16), 0.6, 0.6), false)
+	box(self, Vector3(0, 4.62, -12.98), Vector3(0.24, 0.11, 0.05),
+		mat(Color(1.0, 0.28, 0.16), 0.35, 0, 2.6), false)
 	shadow_blob(self, Vector3(0, 0, -12.6), 2.4)
 
 	# ---- Workbench NW (build Mark I here) + suit frame beside it ----
@@ -1467,24 +1798,13 @@ func _build_cave() -> void:
 			true, Vector3(0, rng.randf_range(-0.25, 0.25), 0), true)
 		if crate_pos.y < 1.0:
 			shadow_blob(self, Vector3(crate_pos.x, 0, crate_pos.z), crate_entry[1] * 0.85)
-	for barrel_pos in [Vector3(14.0, 0.65, -9.6), Vector3(13.9, 0.65, 4.6),
-			Vector3(13.9, 0.65, 6.2), Vector3(-13.9, 0.65, -7.0),
-			Vector3(-13.9, 0.65, 8.2), Vector3(6.4, 0.65, 12.3)]:
-		cylinder(self, barrel_pos, 0.42, 0.42, 1.3,
-			tex_mat(Color(0.55, 0.60, 0.48), "metal", 0.55, 0.7),
-			Vector3.ZERO, true)
-		for rib_y in [-0.38, 0.0, 0.38]:
-			var barrel_rib := MeshInstance3D.new()
-			var barrel_torus := TorusMesh.new()
-			barrel_torus.inner_radius = 0.40
-			barrel_torus.outer_radius = 0.455
-			barrel_torus.rings = 24
-			barrel_torus.ring_segments = 8
-			barrel_torus.material = tex_mat(Color(0.42, 0.46, 0.38), "metal", 0.5, 0.75)
-			barrel_rib.mesh = barrel_torus
-			barrel_rib.position = barrel_pos + Vector3(0, rib_y, 0)
-			barrel_rib.rotation.x = PI / 2.0
-			add_child(barrel_rib)
+	# Real fuel drums (Kenney Space Kit barrel, CC0) instead of
+	# primitive cylinders. Model is 0.2 x 0.25 units, origin at base.
+	for barrel_pos in [Vector3(14.0, 0, -9.6), Vector3(13.9, 0, 4.6),
+			Vector3(13.9, 0, 6.2), Vector3(-13.9, 0, -7.0),
+			Vector3(-13.9, 0, 8.2), Vector3(6.4, 0, 12.3)]:
+		_place_model(self, barrel_pos, "barrel.glb", 4.2,
+			rng.randf_range(0, TAU), true)
 		shadow_blob(self, Vector3(barrel_pos.x, 0, barrel_pos.z), 0.62)
 	# Supply shelves on the south wall (west of spawn).
 	var shelf_mat := tex_mat(Color(0.66, 0.55, 0.42), "wood", 0.85)
@@ -1543,6 +1863,29 @@ func _build_cave() -> void:
 	glow_sprite(self, Vector3(-13.5, 1.7, 3.1), Color(0.6, 0.95, 0.6, 0.4), 1.1)
 	omni(self, Vector3(-12.7, 2.0, 3.5), Color(0.7, 0.85, 0.7), 0.8, 6.5)
 	shadow_blob(self, Vector3(-14.3, 0, 3.5), 1.9)
+	# ---- Real CC0 model dressing (Kenney, v0.1.11) ----
+	# Second generator unit (Space Kit) on the west wall.
+	_place_model(self, Vector3(-13.5, 0, -0.6), "machine_generator.glb",
+		2.1, PI / 2.0, true)
+	shadow_blob(self, Vector3(-13.5, 0, -0.6), 1.2)
+	# Crystal clusters (Space Kit) in the dark corners + faint glow.
+	_place_model(self, Vector3(-13.7, 0, 12.1), "rock_crystals.glb",
+		2.4, 0.7, true)
+	_place_model(self, Vector3(13.9, 0, -12.2), "rock_crystals.glb",
+		2.0, 2.4, true)
+	_place_model(self, Vector3(-14.0, 0, -12.3), "rock_crystals.glb",
+		1.7, 4.2, true)
+	omni(self, Vector3(-13.4, 0.8, 11.8), Color(0.45, 0.80, 1.0), 0.55, 4.5)
+	omni(self, Vector3(13.6, 0.7, -11.9), Color(0.45, 0.80, 1.0), 0.45, 4.0)
+	# Supply chest + stacked crates (Survival Kit) by the shelves/forge.
+	_place_model(self, Vector3(-6.1, 0, 12.15), "chest.glb", 3.2, 0.15)
+	shadow_blob(self, Vector3(-6.1, 0, 12.15), 0.85)
+	_place_model(self, Vector3(10.8, 0, -9.7), "box.glb", 3.0, 0.3)
+	_place_model(self, Vector3(10.75, 0.75, -9.65), "box.glb", 2.3, 0.75)
+	shadow_blob(self, Vector3(10.8, 0, -9.7), 0.7)
+	# Bedroll (Survival Kit) on the cot.
+	_place_model(self, Vector3(5.0, 0.53, 10.9), "bedroll.glb", 3.3,
+		PI / 2.0 - 0.12)
 
 func _build_workbench(pos: Vector3, rot_y: float) -> void:
 	var bench := Node3D.new()
@@ -1565,6 +1908,12 @@ func _build_workbench(pos: Vector3, rot_y: float) -> void:
 			false, Vector3(-0.1, 0.25, 0))
 	box(bench, Vector3(0.9, 1.14, 0.1), Vector3(1.1, 0.1, 0.7),
 		tex_mat(Color(0.72, 0.73, 0.76), "metal", 0.45, 0.88), false)
+	# Real models on the bench (Kenney CC0): second monitor + hammer.
+	_place_model(bench, Vector3(1.32, 1.08, -0.36),
+		"desk_computerScreen.glb", 1.05, -0.35, true)
+	var hammer := _place_model(bench, Vector3(0.42, 1.13, 0.44),
+		"tool-hammer.glb", 2.4, 0.6)
+	hammer.rotation.z = PI / 2.0 # lying flat on the bench top
 	shadow_blob(bench, Vector3.ZERO, 1.9)
 	cylinder(bench, Vector3(0.2, 1.16, 0.3), 0.035, 0.035, 0.55,
 		mat(Color(0.6, 0.6, 0.62), 0.35, 0.9), Vector3(0, 0, PI / 2.0))
@@ -1608,6 +1957,7 @@ func _build_tunnel_and_outside() -> void:
 		glow_sprite(self, Vector3(0, 5.8, z), Color(1.0, 0.78, 0.48, 0.38), 1.6)
 		var tlamp := omni(self, Vector3(0, 5.4, z), Color(1.0, 0.78, 0.5), 1.5, 9.5)
 		tlamp.light_volumetric_fog_energy = 0.55
+		tunnel_lamps.append(tlamp) # turn red during the escape alarm
 	# Weapons crates stacked in the tunnel (set dressing).
 	var crate_mat := tex_mat(Color(0.50, 0.56, 0.44), "metal", 0.62, 0.55)
 	for p in [Vector3(-3.1, 0.6, -18.5), Vector3(3.1, 0.6, -21.5),
@@ -1823,17 +2173,16 @@ func _add_pickup(kind: String, pos: Vector3) -> void:
 		"cell": # glowing power cell
 			cylinder(node, Vector3.ZERO, 0.16, 0.16, 0.5, mat(Color(0.55, 0.90, 1.0), 0.25, 0, 3.2))
 			cylinder(node, Vector3(0, 0.32, 0), 0.10, 0.10, 0.14, mat(Color(0.25, 0.25, 0.28), 0.4, 0.9))
-		"scrap": # bent metal plate
-			box(node, Vector3.ZERO, Vector3(0.62, 0.14, 0.45),
-				tex_mat(Color(0.72, 0.73, 0.76), "suit", 0.5, 0.88),
-				false, Vector3(0.4, 0.6, 0.2))
-			box(node, Vector3(0.1, 0.14, 0), Vector3(0.4, 0.1, 0.3),
+		"scrap": # real riveted metal panel (Kenney Survival Kit, CC0)
+			var panel := _place_model(node, Vector3(0, -0.26, 0),
+				"metal-panel.glb", 1.15, 0.0, false, false)
+			panel.rotation.x = -0.45
+			box(node, Vector3(0.12, -0.16, 0.08), Vector3(0.4, 0.08, 0.3),
 				tex_mat(Color(0.55, 0.52, 0.48), "suit", 0.6, 0.82),
 				false, Vector3(-0.3, 0.2, 0.5))
-		"fuel": # red fuel canister
-			cylinder(node, Vector3.ZERO, 0.22, 0.22, 0.62,
-				tex_mat(Color(0.95, 0.24, 0.18), "metal", 0.5, 0.55))
-			box(node, Vector3(0, 0.4, 0), Vector3(0.3, 0.1, 0.12), mat(Color(0.2, 0.2, 0.2), 0.6), false)
+		"fuel": # real red fuel drum (Kenney Space Kit, CC0)
+			_place_model(node, Vector3(0, -0.26, 0), "barrel.glb", 2.1,
+				0.0, true, false)
 		"core": # tech core
 			sphere(node, Vector3.ZERO, 0.24, mat(Color(1.0, 0.72, 0.25), 0.25, 0, 3.2))
 			var ring_mi := MeshInstance3D.new()
@@ -1850,11 +2199,20 @@ func _add_pickup(kind: String, pos: Vector3) -> void:
 			box(node, Vector3.ZERO, Vector3(0.55, 0.4, 0.4), mat(Color(0.92, 0.92, 0.92), 0.7), false)
 			box(node, Vector3(0, 0, 0.21), Vector3(0.34, 0.12, 0.03), mat(Color(0.85, 0.15, 0.15), 0.6, 0, 0.6), false)
 			box(node, Vector3(0, 0, 0.21), Vector3(0.12, 0.34, 0.03), mat(Color(0.85, 0.15, 0.15), 0.6, 0, 0.6), false)
+	# v0.1.11: NO red glow balls. Fuel/medkit read as real objects
+	# with just a soft light; cells keep their blue glow, cores a
+	# smaller orange one, scrap a faint sheen.
 	var glow_colors: Dictionary = {"cell": Color(0.45, 0.85, 1.0, 0.55),
-		"scrap": Color(0.85, 0.88, 0.92, 0.30), "fuel": Color(1.0, 0.45, 0.30, 0.45),
-		"core": Color(1.0, 0.72, 0.28, 0.60), "medkit": Color(1.0, 0.55, 0.50, 0.40)}
-	glow_sprite(node, Vector3.ZERO, glow_colors[kind], 1.15)
-	var plight := omni(node, Vector3(0, 0.25, 0), Color(0.8, 0.9, 1.0), 0.45, 3.0)
+		"scrap": Color(0.85, 0.88, 0.92, 0.20),
+		"core": Color(1.0, 0.72, 0.28, 0.42)}
+	if glow_colors.has(kind):
+		glow_sprite(node, Vector3.ZERO, glow_colors[kind],
+			1.15 if kind == "cell" else 0.8)
+	var light_colors: Dictionary = {"cell": Color(0.55, 0.85, 1.0),
+		"scrap": Color(0.85, 0.88, 0.92), "fuel": Color(1.0, 0.62, 0.38),
+		"core": Color(1.0, 0.75, 0.35), "medkit": Color(1.0, 0.85, 0.80)}
+	var plight := omni(node, Vector3(0, 0.25, 0), light_colors[kind],
+		0.45 if kind in ["cell", "core"] else 0.32, 3.0)
 	plight.light_volumetric_fog_energy = 0.0
 	pickups.append({"node": node, "kind": kind, "taken": false,
 		"base_y": pos.y, "phase": rng.randf_range(0, 6.28), "light": plight})
@@ -1869,7 +2227,7 @@ func _build_pickups() -> void:
 			Vector3(9.8, 0.8, 11.8), Vector3(-10.6, 0.8, 6.8), Vector3(7.2, 0.8, -12.1),
 			Vector3(-1.8, 0.8, -6.0)]:
 		_add_pickup("scrap", p)
-	for p in [Vector3(14.0, 1.75, -9.6), Vector3(-13.9, 1.75, -7.0), Vector3(12.9, 0.8, 5.4)]:
+	for p in [Vector3(14.0, 1.42, -9.6), Vector3(-13.9, 1.42, -7.0), Vector3(12.9, 0.8, 5.4)]:
 		_add_pickup("fuel", p)
 	_add_pickup("medkit", Vector3(2.8, 0.8, 10.6))
 	_add_pickup("medkit", Vector3(3.1, 1.35, -26.5))
@@ -1886,29 +2244,21 @@ func _build_pickups() -> void:
 	_add_pickup("medkit", Vector3(-16, 0.9, -58))
 
 func _build_turrets() -> void:
-	for p in [Vector3(-3.1, 1.2, -20.5), Vector3(3.1, 1.2, -27.5)]:
-		var node := Node3D.new()
-		node.position = p
-		add_child(node)
-		cylinder(node, Vector3(0, 0.3, 0), 0.34, 0.44, 0.6,
-			tex_mat(Color(0.38, 0.39, 0.42), "metal", 0.5, 0.88),
-			Vector3.ZERO, true)
-		shadow_blob(self, Vector3(p.x, 0, p.z), 0.75)
-		var head_node := Node3D.new()
-		head_node.name = "Head"
-		head_node.position.y = 0.85
-		node.add_child(head_node)
-		box(head_node, Vector3.ZERO, Vector3(0.55, 0.42, 0.7),
-			tex_mat(Color(0.58, 0.55, 0.50), "metal", 0.45, 0.88),
-			false, Vector3.ZERO, true)
-		cylinder(head_node, Vector3(-0.14, 0, -0.55), 0.05, 0.05, 0.55,
-			mat(Color(0.15, 0.15, 0.16), 0.4, 0.9), Vector3(PI / 2.0, 0, 0))
-		cylinder(head_node, Vector3(0.14, 0, -0.55), 0.05, 0.05, 0.55,
-			mat(Color(0.15, 0.15, 0.16), 0.4, 0.9), Vector3(PI / 2.0, 0, 0))
-		sphere(head_node, Vector3(0, 0.28, 0), 0.09, mat(Color(1, 0.2, 0.15), 0.3, 0, 3.0))
-		glow_sprite(head_node, Vector3(0, 0.28, -0.1), Color(1.0, 0.25, 0.18, 0.55), 0.65)
+	# Real turret models (Kenney Space Kit turret_single, CC0). The
+	# model's "turret" child node is the rotating head with barrels.
+	for p in [Vector3(-3.1, 0, -20.5), Vector3(3.1, 0, -27.5)]:
+		var node := _place_model(self, p, "turret_single.glb", 2.3,
+			PI, true) # barrels face +Z, toward the cave door
+		shadow_blob(self, Vector3(p.x, 0, p.z), 0.85)
+		var head_node: Node3D = node.find_child("turret", true, false)
+		if head_node == null:
+			head_node = node # model missing: degrade, never crash
+		var muzzle := glow_sprite(node, Vector3(0, 0.55, -0.35),
+			Color(1.0, 0.62, 0.25, 0.85), 0.24)
+		muzzle.visible = false
 		turrets.append({"node": node, "head": head_node, "hp": 60.0,
-			"alive": true, "timer": rng.randf_range(0.4, 1.2)})
+			"alive": true, "timer": rng.randf_range(0.4, 1.2),
+			"muzzle": muzzle, "muzzle_timer": 0.0})
 
 func _build_rings() -> void:
 	var spots: Array = [Vector3(-6, 13, -58), Vector3(-22, 19, -74), Vector3(10, 24, -90)]
@@ -2111,6 +2461,12 @@ func _build_hud() -> void:
 	damage_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
 	damage_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(damage_flash)
+	# White daylight flash for the escape moment (v0.1.11).
+	flash_rect = ColorRect.new()
+	flash_rect.color = Color(1.0, 0.98, 0.92, 0.0)
+	flash_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(flash_rect)
 	# Soft vignette for a cinematic frame.
 	var vig_grad := Gradient.new()
 	vig_grad.offsets = PackedFloat32Array([0.0, 0.62, 1.0])
@@ -2316,6 +2672,104 @@ func _make_tone(freq: float, duration: float, volume: float, slide: float = 0.0)
 	stream.data = data
 	return stream
 
+# Filtered noise burst (flame, thruster, crackle, whoosh).
+# smooth 0..1 = one-pole lowpass amount; higher = deeper rumble.
+func _make_noise(duration: float, volume: float, smooth: float,
+		attack: float = 0.02) -> AudioStreamWAV:
+	var rate: int = 22050
+	var frames: int = int(rate * duration)
+	var data := PackedByteArray()
+	data.resize(frames)
+	var state_v: float = 0.0
+	var noise_rng := RandomNumberGenerator.new()
+	noise_rng.seed = 777
+	for i in range(frames):
+		var frac: float = float(i) / frames
+		var env: float = minf(1.0, frac / maxf(attack, 0.001)) \
+			* (1.0 - frac) * (1.0 - frac)
+		state_v = lerpf(noise_rng.randf_range(-1.0, 1.0), state_v, smooth)
+		data[i] = int(clampf(128.0 + state_v * volume * env * 120.0,
+			1.0, 254.0))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_8_BITS
+	stream.mix_rate = rate
+	stream.data = data
+	return stream
+
+# Seamless looping filtered noise for forge fire / generator hum.
+func _make_noise_loop(duration: float, volume: float,
+		smooth: float) -> AudioStreamWAV:
+	var rate: int = 22050
+	var frames: int = int(rate * duration)
+	var samples: Array = []
+	samples.resize(frames)
+	var state_v: float = 0.0
+	var noise_rng := RandomNumberGenerator.new()
+	noise_rng.seed = 4242
+	for i in range(frames):
+		state_v = lerpf(noise_rng.randf_range(-1.0, 1.0), state_v, smooth)
+		samples[i] = state_v
+	# Crossfade the tail into the head so the loop point is inaudible.
+	var fade: int = rate / 4
+	for i in range(fade):
+		var w: float = float(i) / fade
+		samples[i] = lerpf(samples[frames - fade + i], samples[i], w)
+	var data := PackedByteArray()
+	data.resize(frames)
+	for i in range(frames):
+		data[i] = int(clampf(128.0 + samples[i] * volume * 120.0,
+			1.0, 254.0))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_8_BITS
+	stream.mix_rate = rate
+	stream.data = data
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_begin = 0
+	stream.loop_end = frames
+	return stream
+
+# Inharmonic metal clank: a few detuned partials + noise tick.
+func _make_clank() -> AudioStreamWAV:
+	var rate: int = 22050
+	var frames: int = int(rate * 0.38)
+	var data := PackedByteArray()
+	data.resize(frames)
+	var partials: Array = [523.0, 1244.0, 2093.0, 3317.0]
+	for i in range(frames):
+		var t: float = float(i) / rate
+		var sample: float = 0.0
+		for pi in range(partials.size()):
+			sample += sin(TAU * partials[pi] * t) \
+				* exp(-t * (14.0 + pi * 9.0)) / (pi + 1.5)
+		data[i] = int(clampf(128.0 + sample * 95.0, 1.0, 254.0))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_8_BITS
+	stream.mix_rate = rate
+	stream.data = data
+	return stream
+
+# Cave water drip: pitch-drop blip with a faint echo.
+func _make_drip() -> AudioStreamWAV:
+	var rate: int = 22050
+	var frames: int = int(rate * 0.55)
+	var data := PackedByteArray()
+	data.resize(frames)
+	for i in range(frames):
+		var t: float = float(i) / rate
+		var sample: float = 0.0
+		for echo in range(2):
+			var et: float = t - echo * 0.19
+			if et >= 0.0 and et < 0.16:
+				var f: float = 1500.0 - 5200.0 * et
+				sample += sin(TAU * f * et) * exp(-et * 34.0) \
+					* (0.5 if echo == 0 else 0.2)
+		data[i] = int(clampf(128.0 + sample * 100.0, 1.0, 254.0))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_8_BITS
+	stream.mix_rate = rate
+	stream.data = data
+	return stream
+
 func _build_sounds() -> void:
 	sounds["pickup"] = _make_tone(880.0, 0.14, 0.5, 500.0)
 	sounds["build"] = _make_tone(330.0, 0.45, 0.55, 660.0)
@@ -2325,18 +2779,48 @@ func _build_sounds() -> void:
 	sounds["ring"] = _make_tone(1180.0, 0.3, 0.5, 700.0)
 	sounds["step"] = _make_tone(95.0, 0.07, 0.22, -40.0)
 	sounds["win"] = _make_tone(523.0, 0.9, 0.55, 520.0)
-	for i in range(6):
+	# v0.1.11 sound pass.
+	sounds["clank"] = _make_clank()
+	sounds["drip"] = _make_drip()
+	sounds["crackle"] = _make_noise(0.09, 0.5, 0.35)
+	sounds["flame"] = _make_noise(0.34, 0.75, 0.72)
+	sounds["thruster"] = _make_noise(0.85, 0.85, 0.82, 0.25)
+	sounds["repulsor"] = _make_tone(1400.0, 0.22, 0.55, -4200.0)
+	sounds["turret"] = _make_tone(1900.0, 0.12, 0.45, -6500.0)
+	sounds["equip"] = _make_tone(240.0, 0.55, 0.5, 1500.0)
+	sounds["alarm"] = _make_tone(660.0, 0.42, 0.42, -260.0)
+	for i in range(8):
 		var p := AudioStreamPlayer.new()
 		p.volume_db = -6.0
 		add_child(p)
 		audio_players.append(p)
+	# Positional ambience loops: forge fire + generator hum.
+	var forge_audio := AudioStreamPlayer3D.new()
+	forge_audio.stream = _make_noise_loop(2.4, 0.55, 0.86)
+	forge_audio.position = Vector3(11.8, 1.9, -6.5)
+	forge_audio.volume_db = -13.0
+	forge_audio.unit_size = 3.5
+	forge_audio.max_distance = 20.0
+	add_child(forge_audio)
+	forge_audio.play()
+	var gen_audio := AudioStreamPlayer3D.new()
+	gen_audio.stream = _make_noise_loop(1.8, 0.4, 0.96)
+	gen_audio.position = Vector3(-13.8, 1.2, 1.6)
+	gen_audio.volume_db = -17.0
+	gen_audio.unit_size = 3.0
+	gen_audio.max_distance = 16.0
+	add_child(gen_audio)
+	gen_audio.play()
 
-func play_sound(sound_name: String) -> void:
-	if not sounds.has(sound_name):
+func play_sound(sound_name: String, pitch: float = 1.0,
+		vol_offset: float = 0.0) -> void:
+	if not sounds.has(sound_name) or audio_players.is_empty():
 		return
 	var p: AudioStreamPlayer = audio_players[audio_index]
 	audio_index = (audio_index + 1) % audio_players.size()
 	p.stream = sounds[sound_name]
+	p.pitch_scale = pitch
+	p.volume_db = -6.0 + vol_offset
 	p.play()
 
 func show_hint(text: String, hold: float = 4.0) -> void:
@@ -2527,6 +3011,9 @@ func _physics_process(delta: float) -> void:
 			if Input.is_action_just_pressed("jump"):
 				vel.y = 7.2
 	thruster_fx.emitting = flying
+	if flying and not was_flying:
+		play_sound("thruster", 1.0, -2.0)
+	was_flying = flying
 	player.velocity = vel
 	player.rotation.y = yaw
 	head.rotation.x = pitch
@@ -2539,9 +3026,18 @@ func _physics_process(delta: float) -> void:
 		step_timer -= delta
 		if step_timer <= 0.0:
 			step_timer = 0.42 if speed < 6.0 else 0.32
-			play_sound("step")
+			# Mark I steps land like a fridge; bare feet are quiet.
+			var step_pitch: float = [1.15, 0.62, 0.9, 0.95][suit]
+			play_sound("step", step_pitch * rng.randf_range(0.94, 1.06),
+				2.0 if suit == 1 else 0.0)
+			if suit == 1:
+				play_sound("clank", rng.randf_range(0.7, 0.85), -13.0)
 	else:
 		camera.position.y = move_toward(camera.position.y, 0.0, delta * 0.2)
+	# Camera shake (door burn / door drop / suit-up thud).
+	shake = move_toward(shake, 0.0, delta * 1.8)
+	camera.position.x = rng.randf_range(-1.0, 1.0) * 0.02 * shake
+	_update_body(delta, flying, wish.length(), speed)
 
 	# Safety net: never fall out of the world.
 	if player.position.y < -12.0:
@@ -2607,6 +3103,8 @@ func _process(delta: float) -> void:
 			impact_fx.emitting = false
 		if thruster_fx:
 			thruster_fx.emitting = false
+		if smoke_fx:
+			smoke_fx.emitting = false
 	if player.position.z < -20.0: # clouds only matter outside
 		for cloud in clouds:
 			var cn := cloud as Node3D
@@ -2614,6 +3112,36 @@ func _process(delta: float) -> void:
 			if cn.position.x > 135.0:
 				cn.position.x = -135.0
 	damage_flash.color.a = move_toward(damage_flash.color.a, 0.0, delta * 1.6)
+	if flash_rect:
+		flash_rect.color.a = move_toward(flash_rect.color.a, 0.0,
+			delta * 0.55)
+	# Door alarm: pulses once Mark I is online, screams during escape.
+	if door_alarm_light:
+		if escaped:
+			door_alarm_light.light_energy = 0.3
+		elif door_open:
+			door_alarm_light.light_energy = 1.3 + sin(now * 0.012) * 0.9
+		elif stage >= 6:
+			door_alarm_light.light_energy = 0.75 + sin(now * 0.005) * 0.4
+	if door_open and not escaped and state == State.PLAYING:
+		for tl in tunnel_lamps:
+			(tl as OmniLight3D).light_color = Color(1.0, 0.30, 0.18)
+			(tl as OmniLight3D).light_energy = 1.5 + sin(now * 0.012) * 0.8
+		alarm_timer -= delta
+		if alarm_timer <= 0.0:
+			alarm_timer = 2.3
+			play_sound("alarm", 1.0, -7.0)
+	# Cave ambience: water drips + forge crackle near the forge.
+	if state == State.PLAYING and player.position.z > -14.0:
+		drip_timer -= delta
+		if drip_timer <= 0.0:
+			drip_timer = rng.randf_range(4.0, 11.0)
+			play_sound("drip", rng.randf_range(0.85, 1.2), -5.0)
+		if player.position.distance_squared_to(Vector3(12.4, 1.6, -6.5)) < 196.0:
+			crackle_timer -= delta
+			if crackle_timer <= 0.0:
+				crackle_timer = rng.randf_range(0.35, 1.3)
+				play_sound("crackle", rng.randf_range(0.8, 1.5), -9.0)
 	if hud_fade < 1.0:
 		hud_fade = minf(1.0, hud_fade + delta / 0.6)
 		_apply_hud_fade()
@@ -2629,7 +3157,8 @@ func _update_pickups(_delta: float) -> void:
 		if player.position.distance_squared_to(node.position) < 3.24:
 			p["taken"] = true
 			node.visible = false
-			play_sound("pickup")
+			play_sound("pickup", 0.8 if p["kind"] == "medkit" else
+				rng.randf_range(0.97, 1.08))
 			var kind: String = p["kind"]
 			if kind == "medkit":
 				health = minf(100.0, health + 45.0)
@@ -2665,6 +3194,10 @@ func _update_triggers() -> void:
 		escaped = true
 		checkpoint = Vector3(16, 1.2, -47)
 		stage = 8
+		# Daylight hits your eyes after the cave.
+		if flash_rect:
+			flash_rect.color.a = 0.85
+		play_sound("win", 1.0, -4.0)
 		show_hint("Escaped. Head east to the workshop and gather parts for Mark II.", 6.0)
 		_update_objective()
 	# Flight rings.
@@ -2716,6 +3249,7 @@ func _cave_bench() -> void:
 				_spend("cell", 3)
 				stage = 1
 				play_sound("build")
+				play_sound("clank", rng.randf_range(0.9, 1.1), -3.0)
 				reactor_glow.visible = true
 				(suit_frame.get_node("ReactorRing") as MeshInstance3D).visible = true
 				show_hint("Mini reactor built. Next: collect 4 scrap plates.", 5.0)
@@ -2727,6 +3261,7 @@ func _cave_bench() -> void:
 				_spend("scrap", 4)
 				stage = 3
 				play_sound("build")
+				play_sound("clank", rng.randf_range(0.9, 1.1), -3.0)
 				for part_name in ["Torso", "ArmL", "ArmR", "PauldronL", "PauldronR", "ChestPlate", "Abs0", "Abs1", "Abs2"]:
 					(suit_frame.get_node(part_name) as MeshInstance3D).visible = true
 				show_hint("Plating and gauntlets built. Next: collect 2 fuel canisters (red cans).", 5.0)
@@ -2737,6 +3272,7 @@ func _cave_bench() -> void:
 			if _has("fuel", 2):
 				_spend("fuel", 2)
 				play_sound("build")
+				play_sound("clank", rng.randf_range(0.9, 1.1), -3.0)
 				for part_name in ["LegL", "LegR", "Helmet", "Visor", "Faceplate", "BootL", "BootR"]:
 					(suit_frame.get_node(part_name) as MeshInstance3D).visible = true
 				_equip_suit(1)
@@ -2765,6 +3301,7 @@ func _shop_bench() -> void:
 				_equip_suit(2)
 				stage = 9
 				play_sound("build")
+				play_sound("clank", rng.randf_range(0.9, 1.1), -3.0)
 				show_hint("Mark II equipped. Hold SPACE to fly; avoid icing above 30 m.", 6.0)
 			else:
 				_bench_hint("Mark II needs 3 tech cores and 3 scrap. Cores: %d. Scrap: %d." %
@@ -2778,6 +3315,7 @@ func _shop_bench() -> void:
 				_equip_suit(3)
 				stage = 10
 				play_sound("build")
+				play_sound("clank", rng.randf_range(0.9, 1.1), -3.0)
 				show_hint("Mark III equipped. Hold RIGHT MOUSE to charge the unibeam. Fly through 3 rings.", 6.0)
 			else:
 				_bench_hint("Mark III needs 4 tech cores and 4 scrap. Cores: %d. Scrap: %d." %
@@ -2815,6 +3353,10 @@ func _equip_suit(mark: int) -> void:
 			else mat(Color(0.65, 0.92, 1.0), 0.2, 0, 3.4)
 		palm_l.material_override = palm_mat
 		palm_r.material_override = palm_mat
+	_apply_body_suit(mark)
+	play_sound("equip")
+	play_sound("clank", 0.8, -4.0)
+	shake = minf(1.0, shake + 0.5)
 	# Mark II boots the HUD up; cycling back to Mark I hides it again.
 	_refresh_hud_visibility(mark >= 2)
 	_update_hud()
@@ -2831,7 +3373,6 @@ func _cycle_suit() -> void:
 	var idx: int = built.find(suit)
 	var next_mark: int = built[(idx + 1) % built.size()]
 	_equip_suit(next_mark)
-	play_sound("build")
 	var lines: Dictionary = {
 		1: "Mark I equipped.",
 		2: "Mark II equipped. Mind the icing ceiling.",
@@ -2849,6 +3390,8 @@ func _update_combat(delta: float, _flying: bool) -> void:
 	flame_light.visible = false
 	flame_fx.emitting = false
 	impact_fx.emitting = false
+	if smoke_fx:
+		smoke_fx.emitting = false
 	if suit == 0:
 		return
 	if suit == 1:
@@ -2858,8 +3401,8 @@ func _update_combat(delta: float, _flying: bool) -> void:
 			flame_light.visible = true
 			flame_light.light_energy = 4.2 + rng.randf_range(-0.7, 0.7)
 			if blast_cooldown <= 0.0:
-				blast_cooldown = 0.12
-				play_sound("blast")
+				blast_cooldown = 0.16
+				play_sound("flame", rng.randf_range(0.92, 1.08), -3.0)
 			_flame_damage(42.0 * delta)
 	elif Input.is_action_pressed("blast") and blast_cooldown <= 0.0:
 		blast_cooldown = 0.24 if suit == 2 else 0.18
@@ -2885,6 +3428,9 @@ func _flame_damage(amount: float) -> void:
 		if to_door.length() < 11.0 and dir.dot(to_door.normalized()) > 0.86:
 			impact_fx.position = Vector3(0, 2.1, -13.1)
 			impact_fx.emitting = true
+			if smoke_fx:
+				smoke_fx.emitting = true
+			shake = minf(1.0, shake + 0.35)
 			_damage_door(amount)
 	for t in turrets:
 		if not t["alive"]:
@@ -2897,7 +3443,7 @@ func _flame_damage(amount: float) -> void:
 			_damage_turret(t, amount)
 
 func _fire_repulsor() -> void:
-	play_sound("blast")
+	play_sound("repulsor", rng.randf_range(0.96, 1.05))
 	var node := Node3D.new()
 	node.position = camera.global_position + _aim_dir() * 0.8
 	add_child(node)
@@ -2983,6 +3529,10 @@ func _damage_door(amount: float) -> void:
 		door_open = true
 		stage = 7
 		play_sound("door")
+		play_sound("clank", 0.65, 2.0)
+		play_sound("alarm", 1.0, -5.0)
+		alarm_timer = 2.3
+		shake = 1.6
 		# The door crumples and drops out of the doorway.
 		var tween := create_tween()
 		tween.tween_property(door_mesh, "position:y", -2.4, 0.9)
@@ -3007,6 +3557,10 @@ func _update_turrets(delta: float) -> void:
 	if stage < 6:
 		return
 	for t in turrets:
+		if float(t["muzzle_timer"]) > 0.0:
+			t["muzzle_timer"] = float(t["muzzle_timer"]) - delta
+			if float(t["muzzle_timer"]) <= 0.0:
+				(t["muzzle"] as Node3D).visible = false
 		if not t["alive"]:
 			continue
 		var node: Node3D = t["node"]
@@ -3014,12 +3568,23 @@ func _update_turrets(delta: float) -> void:
 		var target: Vector3 = player.position + Vector3(0, 1.2, 0)
 		var dist: float = node.position.distance_to(player.position)
 		if dist < 22.0:
-			head_node.look_at(target, Vector3.UP)
+			# Aim the model head by hand (look_at misbehaves under the
+			# scaled model wrapper). Barrels point along local -Z.
+			var local_dir: Vector3 = node.global_transform.basis.inverse() \
+				* (target - head_node.global_position)
+			var flat_len: float = sqrt(local_dir.x * local_dir.x
+				+ local_dir.z * local_dir.z)
+			head_node.rotation = Vector3(
+				atan2(local_dir.y, flat_len),
+				atan2(-local_dir.x, -local_dir.z), 0.0)
 			t["timer"] = float(t["timer"]) - delta
 			if float(t["timer"]) <= 0.0:
 				t["timer"] = 1.15
 				# Hitscan with falloff; suit armor blunts it.
 				var dmg: float = clampf(13.0 - dist * 0.32, 4.0, 12.0)
+				(t["muzzle"] as Node3D).visible = true
+				t["muzzle_timer"] = 0.07
+				play_sound("turret", rng.randf_range(0.92, 1.08), -4.0)
 				_take_damage(dmg)
 
 func _take_damage(amount: float) -> void:

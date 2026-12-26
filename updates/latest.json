@@ -1,5 +1,5 @@
 {
-  "version": "0.1.10",
+  "version": "0.1.11",
   "url": "https://github.com/Darkskull2071/Iron-man-game/archive/refs/heads/main.zip",
-  "notes": "Centered title screen, cleaner menus, MAIN MENU button."
+  "notes": "THE BIG ONE: player model (look down - body, legs, suit), red glow balls removed, real CC0 models (turrets, drums, crystals), full sound pass (drips, forge, clanks, alarm), Mark I escape polish."
 }

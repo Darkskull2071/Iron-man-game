@@ -1,9 +1,10 @@
-# IRON MAN GAME — Version 0.1.10
+# IRON MAN GAME — Version 0.1.11
 
 A fan-made, original cave-escape adventure for Tucker, built in **Godot 4.x**
-(**Forward+** renderer) with **zero external assets** — every mesh, material,
-procedural texture, light, particle, sound, and UI element is generated in
-code (`scripts/main.gd`).
+(**Forward+** renderer). Almost everything — meshes, materials, procedural
+textures, lights, particles, sounds, UI — is generated in code
+(`scripts/main.gd`), plus a handful of real **CC0 models by Kenney**
+(www.kenney.nl) in `assets/kenney_b64/` (see Credits).
 
 > Unofficial fan project. Not affiliated with Marvel or Disney. No Marvel
 > assets, logos, or dialogue are used; it's an original homage to the
@@ -147,14 +148,31 @@ In Godot: **Project → Export…**, add a preset for your platform
 
 ```
 iron-man-game/
-├── project.godot        # Godot 4 project (v0.1.10, Forward+), input actions here
+├── project.godot        # Godot 4 project (v0.1.11, Forward+), input actions here
 ├── icon.svg             # Project icon
 ├── scenes/main.tscn     # Single scene; everything is built by the script
 ├── scripts/main.gd      # The whole game: world, player, HUD, quests
+├── assets/kenney_b64/       # Real CC0 models (Kenney) + license files
 ├── export_presets.cfg   # Starter export presets
 ├── updates/latest.json  # Update manifest template (hosted copy is what the game reads)
 └── README.md
 ```
+
+## Credits — real assets (CC0)
+
+Downloaded models, all **Creative Commons Zero (CC0)** by
+[Kenney](https://kenney.nl) — free for personal/commercial use, credit
+not required but happily given. License files ship in `assets/kenney_b64/`.
+
+- **Space Kit** (https://kenney.nl/assets/space-kit): `turret_single`
+  (tunnel turrets), `barrel` (fuel drums + fuel pickups),
+  `machine_generator`, `desk_computerScreen` (bench monitors),
+  `rock_crystals` (cave crystal clusters).
+- **Survival Kit** (https://kenney.nl/assets/survival-kit): `chest`,
+  `bedroll`, `box` (crates), `tool-hammer` (bench), `metal-panel`
+  (scrap pickups), plus the shared `Textures/colormap.png`.
+
+Everything else is procedural/original. No Marvel/Disney assets.
 
 ## Inspiration / references
 
@@ -167,6 +185,36 @@ Design reference only — all code and assets here are original:
   https://en.wikipedia.org/wiki/Iron_Man's_armor_(Marvel_Cinematic_Universe)
 - Godot 4 FPS controller patterns (CharacterBody3D + head pivot):
   https://kamera25.github.io/godot_recipes/4.x/g101/3d/101_3d_07/index.html
+
+## Version 0.1.11 — the big one: player model, real assets, sound
+
+- **Player model:** look down and you have a body — torso, arms, legs,
+  boots. Plain dark clothes before the suit (skin forearms/hands),
+  bulky grey scrap armor in Mark I, sleek silver Mark II, red/gold
+  Mark III with chest reactor. Legs swing when you walk, arms
+  counter-swing (or reach to the gauntlets when suited), and in
+  flight the body leans and legs trail. Body casts sun/forge shadows;
+  the flashlight ignores it so it never blacks out your beam.
+  Recolors instantly on build/Q-cycle, same as gauntlets/HUD.
+- **Red balls removed:** fuel and medkit pickups no longer wear big
+  red glow spheres — they read as a real fuel drum and a medkit box
+  with a soft light. The door warning lamp is a proper fixture with a
+  small lens. Power cells keep their blue glow; cores glow smaller.
+- **Real CC0 assets (Kenney):** tunnel turrets are now real models
+  with tracking heads and muzzle flashes; fuel drums, a second
+  generator, bench monitors, glowing crystal clusters, supply chest,
+  bedroll, crates, bench hammer, and riveted scrap panels. ~230 KB
+  total, delivered by the updater like everything else.
+- **Sound pass:** cave water drips, positional forge-fire loop +
+  crackles, generator hum, metal clanks on builds, suit-up servo,
+  heavy Mark I footsteps, repulsor zap, flamethrower roar, thruster
+  whoosh on takeoff, turret shots, and a door alarm.
+- **Mark I escape polish:** warning lamp pulses once Mark I is
+  online; burning the door kicks up smoke, sparks, and camera shake;
+  when it drops, tunnel lamps turn red and the alarm sounds until
+  you're out — then daylight flashes in your eyes.
+- No guards yet (next update, maybe). HUD still starts at Mark II,
+  no timer, menus/updater/quality tiers unchanged.
 
 ## Version 0.1.10 — menu cleanup
 
