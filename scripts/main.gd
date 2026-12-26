@@ -1427,17 +1427,17 @@ func _build_cave() -> void:
 	shaft_dust_fx = make_particles(self, Vector3(4.8, 3.6, 7.25), 90, 9.0,
 		0.02, _particle_mat(Color(1.0, 0.94, 0.80, 0.75)), 6.0)
 	shaft_dust_fx.look_at(Vector3(3.1, 7.2, 10.0), Vector3.UP)
-	var spm := ParticleProcessMaterial.new()
-	spm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	spm.emission_box_extents = Vector3(1.35, 0.95, 4.2)
-	spm.direction = Vector3(0, 0, 1)
-	spm.spread = 30.0
-	spm.gravity = Vector3.ZERO
-	spm.initial_velocity_min = 0.04
-	spm.initial_velocity_max = 0.16
-	spm.scale_min = 0.6
-	spm.scale_max = 1.5
-	shaft_dust_fx.process_material = spm
+	var shaft_pm := ParticleProcessMaterial.new()
+	shaft_pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	shaft_pm.emission_box_extents = Vector3(1.35, 0.95, 4.2)
+	shaft_pm.direction = Vector3(0, 0, 1)
+	shaft_pm.spread = 30.0
+	shaft_pm.gravity = Vector3.ZERO
+	shaft_pm.initial_velocity_min = 0.04
+	shaft_pm.initial_velocity_max = 0.16
+	shaft_pm.scale_min = 0.6
+	shaft_pm.scale_max = 1.5
+	shaft_dust_fx.process_material = shaft_pm
 
 func _build_workbench(pos: Vector3, rot_y: float) -> void:
 	var bench := Node3D.new()
