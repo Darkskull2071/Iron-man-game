@@ -1,4 +1,4 @@
-# IRON MAN GAME — Version 0.1.7
+# IRON MAN GAME — Version 0.1.9
 
 A fan-made, original cave-escape adventure for Tucker, built in **Godot 4.x**
 (**Forward+** renderer) with **zero external assets** — every mesh, material,
@@ -128,12 +128,12 @@ No more manual zip downloads. The game updates itself:
    quits the game — press **F5** again and you're on the new version.
    In an exported build it restarts itself.
 
-Hosting: Friday hosts each release zip plus a small `latest.json`
-manifest (`{"version": "0.1.7", "url": "https://.../iron-man-game-v0.1.7.zip",
-"notes": "..."}`); the game reads the manifest URL set in
-`UPDATE_MANIFEST_URL` at the top of the updater section in
-`scripts/main.gd`. The plan is to move hosting to a GitHub repo later —
-only that one URL changes. Only `https://` links are accepted, and
+Hosting: GitHub — the repo is
+[Darkskull2071/Iron-man-game](https://github.com/Darkskull2071/Iron-man-game).
+The game reads `updates/latest.json` from the repo's `main` branch
+(`UPDATE_MANIFEST_URL` in `scripts/main.gd`), and the manifest's `url`
+points at the repo's branch archive zip, so pushing a new version to
+`main` publishes the update. Only `https://` links are accepted, and
 downloads are capped at 50 MB.
 
 ## Exporting a standalone game
@@ -147,7 +147,7 @@ In Godot: **Project → Export…**, add a preset for your platform
 
 ```
 iron-man-game/
-├── project.godot        # Godot 4 project (v0.1.7, Forward+), input actions here
+├── project.godot        # Godot 4 project (v0.1.9, Forward+), input actions here
 ├── icon.svg             # Project icon
 ├── scenes/main.tscn     # Single scene; everything is built by the script
 ├── scripts/main.gd      # The whole game: world, player, HUD, quests
@@ -167,6 +167,28 @@ Design reference only — all code and assets here are original:
   https://en.wikipedia.org/wiki/Iron_Man's_armor_(Marvel_Cinematic_Universe)
 - Godot 4 FPS controller patterns (CharacterBody3D + head pivot):
   https://kamera25.github.io/godot_recipes/4.x/g101/3d/101_3d_07/index.html
+
+## Version 0.1.9 — brand new cave, real sun
+
+- The cave is rebuilt from scratch: workbench in the NW corner with
+  the suit frame beside it, forge (hood, chimney, anvil) on the east
+  wall, generator west, supply shelves and cot south, free-standing
+  rock pillars, a stalagmite divider, uneven slab/rubble floor.
+  Same quest: 3 cells -> reactor -> Mark I -> burn the door.
+- **Real sunlight through a crack in the roof:** sun shadows stay on
+  in the cave, rim rocks dapple the patch edge, dust motes drift in
+  the beam, and volumetric fog gives it a god-ray. The fake shaft
+  slab is gone.
+- Lighting rebuilt as a system so it is moody, not pitch black (the
+  v0.1.8 attempt removed the unshadowed sun flood that secretly lit
+  the old cave and went black): ambient fill up, three warm bounce
+  lights high in the cave, five hanging lamps brighter, forge and
+  tunnel lamps up, exposure/auto-exposure lifted. The sun patch sits
+  on top of that fill as a bright pool.
+- Updates now host on GitHub (permanent address); the in-game updater
+  reads the manifest from the repo.
+- HUD still starts at Mark II, no timer, F2 quality tiers and the
+  60 fps performance pass retained. Gameplay unchanged.
 
 ## Version 0.1.7 — visual fix + Mark II HUD
 

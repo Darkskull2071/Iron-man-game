@@ -1,16 +1,18 @@
 extends Node3D
-## IRON MAN GAME - Version 0.1.7
+## IRON MAN GAME - Version 0.1.9
 ## A fan-made, original cave-escape adventure built entirely from code.
 ## No external assets: every mesh, material, texture, light, sound and UI
 ## element is generated here at runtime (procedural noise textures included).
 ## Open the project in Godot 4.3+ (Forward+ renderer) and press F5.
 ## Graphics quality: F2 cycles Low / Medium / High (default Medium, tuned
 ## for an M2 MacBook Air).
-## v0.1.7: visual fix (dark matte cave, exposure/bloom tuned, displaced
-## flat-shaded rock) + HUD only from Mark II on, no timer + performance
-## pass (instancing, shadow/light gating) targeting 60 fps on an M2 Air
-## with no visual quality drop. Built-in
-## auto-updater on the title screen (see bottom).
+## v0.1.9: brand new cave - new layout (bench NW, forge east, pillars,
+## shelves, cot) with REAL sunlight through a crack in the roof. Sun
+## shadows stay on in the cave; the old unshadowed sun flood that lit
+## v0.1.7 is replaced by ambient + bounce fill + stronger lamps so the
+## cave stays moody, never pitch black. HUD only from Mark II on, no
+## timer, 60 fps performance pass retained. Built-in auto-updater on
+## the title screen (see bottom), hosted on GitHub.
 ##
 ## Story: you wake captive in a cave workshop.
 ## Build a mini reactor, then the bulky Mark I suit, burn through the cave
@@ -77,7 +79,7 @@ var door_body: StaticBody3D
 var door_mesh: MeshInstance3D
 var door_hp: float = 120.0
 var door_open: bool = false
-var cave_bench_pos: Vector3 = Vector3(0, 1, -9.5)
+var cave_bench_pos: Vector3 = Vector3(-6.5, 1, -9.4)
 var shop_bench_pos: Vector3 = Vector3(16, 1, -55.0)
 var suit_frame: Node3D        # Mark I taking shape beside the cave bench
 var reactor_glow: MeshInstance3D
@@ -95,6 +97,7 @@ var impact_fx: GPUParticles3D
 var thruster_fx: GPUParticles3D
 var clouds: Array = []
 var dust_fx: GPUParticles3D
+var shaft_dust_fx: GPUParticles3D
 var sparks_fx: GPUParticles3D
 var zone_timer: float = 0.0
 var flicker_timer: float = 0.0
@@ -684,17 +687,20 @@ func _build_environment() -> void:
 	sky.sky_material = sky_mat
 	env.sky = sky
 	env.background_mode = Environment.BG_SKY
-	# Low ambient so lamps/forge do the work in the cave; sky reflections
-	# still give metals something to reflect (Forward+).
+	# Ambient fill is a load-bearing part of the cave lighting now:
+	# sun shadows stay ON in the cave (real patch through the roof
+	# crack), so the unshadowed sun flood that lit v0.1.7 is gone.
+	# Ambient (~0.41) + cave bounce omnis + lamps replace it; outside
+	# it just lifts shadowed sides a little under the 2.4 sun.
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.16, 0.14, 0.12)
-	env.ambient_light_energy = 0.22
+	env.ambient_light_color = Color(0.55, 0.50, 0.44)
+	env.ambient_light_energy = 0.75
 	# No sky reflections: they turned cave rock into blue chrome. Metals
 	# still read from direct light; outside stays daylight via the sun.
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	# ACES filmic tonemap + gentle color grade (UE-style contrast).
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.92
+	env.tonemap_exposure = 1.02
 	env.tonemap_white = 1.0
 	env.adjustment_enabled = true
 	env.adjustment_brightness = 0.98
@@ -721,12 +727,12 @@ func _build_environment() -> void:
 	env.fog_height_density = 0.004
 	env.fog_sky_affect = 0.2
 	env.volumetric_fog_enabled = true
-	env.volumetric_fog_density = 0.006
-	env.volumetric_fog_albedo = Color(0.35, 0.32, 0.28)
+	env.volumetric_fog_density = 0.0075
+	env.volumetric_fog_albedo = Color(0.40, 0.37, 0.32)
 	env.volumetric_fog_emission = Color(0, 0, 0)
 	env.volumetric_fog_emission_energy = 0.0
 	env.volumetric_fog_gi_inject = 0.25
-	env.volumetric_fog_anisotropy = 0.2
+	env.volumetric_fog_anisotropy = 0.05
 	env.volumetric_fog_length = 64.0
 	env.volumetric_fog_detail_spread = 2.0
 	env.volumetric_fog_sky_affect = 0.1
@@ -757,17 +763,22 @@ func _build_environment() -> void:
 	sun_light.light_color = Color(1.0, 0.94, 0.84)
 	sun_light.shadow_enabled = true
 	sun_light.shadow_blur = 1.4
+	# Sun injects into volumetric fog so the cave roof-crack beam and
+	# the tunnel mouth read as god-rays (1.0 is the engine default).
+	sun_light.light_volumetric_fog_energy = 1.0
 	sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun_light.directional_shadow_max_distance = 96.0
-	sun_light.directional_shadow_split_1 = 0.12
+	# Tight in the cave for a crisp crack patch; _update_zone_perf
+	# opens it up in the tunnel/outside.
+	sun_light.directional_shadow_max_distance = 48.0
+	sun_light.directional_shadow_split_1 = 0.25
 	add_child(sun_light)
 	# Camera attributes: subtle auto-exposure so cave->daylight feels real.
 	var attrs := CameraAttributesPractical.new()
 	attrs.auto_exposure_enabled = true
 	attrs.auto_exposure_min_sensitivity = 25.0
-	attrs.auto_exposure_max_sensitivity = 220.0
-	attrs.auto_exposure_speed = 1.2
-	attrs.auto_exposure_scale = 0.30
+	attrs.auto_exposure_max_sensitivity = 400.0
+	attrs.auto_exposure_speed = 1.4
+	attrs.auto_exposure_scale = 0.40
 	we.camera_attributes = attrs
 
 # ==================================================================
@@ -797,7 +808,7 @@ func _apply_quality() -> void:
 			env_res.ssil_enabled = false
 			env_res.ssr_enabled = false
 			env_res.volumetric_fog_enabled = true
-			env_res.volumetric_fog_density = 0.006
+			env_res.volumetric_fog_density = 0.0075
 			sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 			RenderingServer.directional_shadow_atlas_set_size(4096, false)
 		2:
@@ -808,7 +819,7 @@ func _apply_quality() -> void:
 			env_res.ssil_enabled = true
 			env_res.ssr_enabled = true
 			env_res.volumetric_fog_enabled = true
-			env_res.volumetric_fog_density = 0.008
+			env_res.volumetric_fog_density = 0.0095
 			sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 			RenderingServer.directional_shadow_atlas_set_size(4096, false)
 	if flashlight_node:
@@ -821,19 +832,28 @@ func _apply_quality() -> void:
 	_update_zone_perf()
 
 # Zone-gated rendering work, refreshed 4x/sec. Invisible savings:
-# - Sun shadow map only renders outside the cave (ceiling blocks it inside).
-# - Forge omni shadow only renders near the cave (range 11 m).
+# - Sun shadows stay ON everywhere (the cave roof crack needs them to
+#   shape the real sun patch); the shadow camera just tightens in the
+#   cave (48 m, crisper patch, less fill) and opens up outside.
+# - Forge omni shadow only renders near the cave (range 12 m).
 # - Dust/sparks only simulate in the cave; pickup lights only near player.
 func _update_zone_perf() -> void:
 	if player == null:
 		return
 	var pz: float = player.position.z
 	if sun_light:
-		sun_light.shadow_enabled = pz < -8.0
+		sun_light.shadow_enabled = true
+		var shadow_dist: float = 48.0 if pz > -14.0 else 96.0
+		var shadow_split: float = 0.25 if pz > -14.0 else 0.12
+		if sun_light.directional_shadow_max_distance != shadow_dist:
+			sun_light.directional_shadow_max_distance = shadow_dist
+			sun_light.directional_shadow_split_1 = shadow_split
 	if forge_light:
 		forge_light.shadow_enabled = quality_level > 0 and pz > -36.0
 	if dust_fx:
 		dust_fx.emitting = pz > -20.0
+	if shaft_dust_fx:
+		shaft_dust_fx.emitting = pz > -20.0
 	if sparks_fx:
 		sparks_fx.emitting = pz > -20.0
 	for pk in pickups:
@@ -1051,12 +1071,28 @@ func _build_gauntlet(side: float) -> Node3D:
 # The cave workshop (spawn area). Exit door is locked until Mark I.
 # ==================================================================
 func _build_cave() -> void:
-	var rock := tex_mat(Color(0.34, 0.30, 0.25), "rock", 1.0, 0.0, 0.30)
-	var rock_dark := tex_mat(Color(0.22, 0.19, 0.16), "rock", 1.0, 0.0, 0.22)
-	var floor_mat := tex_mat(Color(0.36, 0.32, 0.27), "floor", 1.0, 0.0, 0.38)
-	# Floor, ceiling, walls. Cave spans x -15..15, z -13..13, height 7.
+	# BRAND NEW CAVE (v0.1.9). Same footprint/quest anchors as before
+	# (x -15..15, z -13..13, door north-center, spawn south-center) but a
+	# new interior: workbench NW, forge on the east wall, generator west,
+	# shelves + cot south, free-standing rock pillars, and REAL sunlight
+	# through a crack in the roof.
+	#
+	# Lighting lesson from v0.1.8: the old cave was secretly lit by the
+	# sun flooding through the ceiling (sun shadows were gated OFF in
+	# the cave, ~1.8 irradiance on the floor). Turning shadows on for a
+	# real sun patch removed that flood and the cave went pitch black.
+	# This cave replaces the flood deliberately, as a system:
+	#   ambient fill (env, ~0.41) + 3 warm "bounce" omnis high in the
+	#   cave (~0.6-0.8 at floor center) + 5 hanging lamps at 2.0/11 m
+	#   + forge/bench/warning lights + exposure/auto-exposure lift.
+	# Floor-center total lands near the approved v0.1.7 readability,
+	# and the sun patch (sun 2.4 through the crack + a soft spot pool)
+	# reads as a bright pool on top of that fill, not the only light.
+	var rock := tex_mat(Color(0.36, 0.32, 0.27), "rock", 1.0, 0.0, 0.30)
+	var rock_dark := tex_mat(Color(0.24, 0.21, 0.18), "rock", 1.0, 0.0, 0.22)
+	var floor_mat := tex_mat(Color(0.38, 0.34, 0.29), "floor", 1.0, 0.0, 0.38)
+	# Floor + walls.
 	box(self, Vector3(0, -0.5, 0), Vector3(31, 1, 27), floor_mat)
-	box(self, Vector3(0, 7.2, 0), Vector3(31, 1, 27), rock_dark, true, Vector3.ZERO, true)
 	box(self, Vector3(0, 3.5, 13.5), Vector3(31, 8, 1), rock, true, Vector3.ZERO, true) # south
 	box(self, Vector3(-15.5, 3.5, 0), Vector3(1, 8, 27), rock, true, Vector3.ZERO, true) # west
 	box(self, Vector3(15.5, 3.5, 0), Vector3(1, 8, 27), rock, true, Vector3.ZERO, true) # east
@@ -1064,70 +1100,200 @@ func _build_cave() -> void:
 	box(self, Vector3(-8.75, 3.5, -13.5), Vector3(13.5, 8, 1), rock, true, Vector3.ZERO, true)
 	box(self, Vector3(8.75, 3.5, -13.5), Vector3(13.5, 8, 1), rock, true, Vector3.ZERO, true)
 	box(self, Vector3(0, 5.9, -13.5), Vector3(4.2, 3.2, 1), rock, true, Vector3.ZERO, true)
-	# Organic rock formations: squashed blobs embedded in the walls
-	# (no collision; the flat walls behind them handle that).
-	for i in range(120):
+	# Ceiling in four slabs around the sun crack (x -0.5..3.1,
+	# z 2.6..5.6, center (1.3, 4.1)). Sun direction is roughly
+	# (0.36, -0.74, -0.57), so the floor patch lands near (4.5, 0, -1),
+	# ahead-right of spawn, clear of the bench and the door path.
+	box(self, Vector3(-8.0, 7.2, 0), Vector3(15, 1, 27), rock_dark, true, Vector3.ZERO, true)
+	box(self, Vector3(9.3, 7.2, 0), Vector3(12.4, 1, 27), rock_dark, true, Vector3.ZERO, true)
+	box(self, Vector3(1.3, 7.2, -5.45), Vector3(3.6, 1, 16.1), rock_dark, true, Vector3.ZERO, true)
+	box(self, Vector3(1.3, 7.2, 9.55), Vector3(3.6, 1, 7.9), rock_dark, true, Vector3.ZERO, true)
+	# Sky plug over the crack: emissive pale slab the player collides
+	# with (Mark I burst flight must not skip the door) but which does
+	# NOT cast a shadow, so sunlight still pours through. From below it
+	# reads as bright sky through the crack.
+	box(self, Vector3(1.3, 8.15, 4.1), Vector3(4.4, 0.5, 3.8),
+		mat(Color(0.78, 0.87, 1.0), 1.0, 0.0, 1.7), true)
+	# Broken rim rocks around the crack: individual shadow casters so
+	# they dapple the patch edge and break the rectangle silhouette.
+	_ensure_rock_meshes()
+	for rim_i in range(18):
+		var rim_ang: float = float(rim_i) / 18.0 * TAU
+		var rim_mi := MeshInstance3D.new()
+		rim_mi.mesh = _rock_meshes[rng.randi_range(0, _rock_meshes.size() - 1)]
+		rim_mi.material_override = rock_dark if rim_i % 2 == 0 else rock
+		rim_mi.position = Vector3(
+			1.3 + cos(rim_ang) * rng.randf_range(1.70, 2.10),
+			rng.randf_range(6.80, 7.35),
+			4.1 + sin(rim_ang) * rng.randf_range(1.40, 1.80))
+		rim_mi.rotation = Vector3(rng.randf_range(-0.9, 0.9),
+			rng.randf_range(0, TAU), rng.randf_range(-0.9, 0.9))
+		var rim_s: float = rng.randf_range(0.34, 0.60)
+		rim_mi.scale = Vector3(rim_s * rng.randf_range(0.9, 1.35),
+			rim_s * 0.62, rim_s * rng.randf_range(0.9, 1.35))
+		rim_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		add_child(rim_mi)
+	# Larger boulders on the roof around the crack, silhouetted against
+	# the sky plug when looking up.
+	for top_i in range(6):
+		var top_ang: float = float(top_i) / 6.0 * TAU + 0.35
+		var top_mi := MeshInstance3D.new()
+		top_mi.mesh = _rock_meshes[rng.randi_range(0, _rock_meshes.size() - 1)]
+		top_mi.material_override = rock_dark
+		top_mi.position = Vector3(
+			1.3 + cos(top_ang) * rng.randf_range(2.7, 3.3),
+			7.80,
+			4.1 + sin(top_ang) * rng.randf_range(2.4, 3.0))
+		top_mi.rotation = Vector3(rng.randf_range(-0.6, 0.6),
+			rng.randf_range(0, TAU), rng.randf_range(-0.6, 0.6))
+		var top_s: float = rng.randf_range(0.7, 1.1)
+		top_mi.scale = Vector3(top_s, top_s * 0.65, top_s)
+		top_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		add_child(top_mi)
+	# One tilted broken slab chunk hanging at the crack's SE lip; its
+	# shadow bites a notch out of the sun patch.
+	box(self, Vector3(3.5, 6.85, 5.9), Vector3(1.7, 0.35, 1.3), rock_dark,
+		false, Vector3(0.20, 0.45, 0.14), true)
+	# Soft spot pool booster along the sun direction: widens the patch
+	# glow and injects into the volumetric fog so the beam reads in the
+	# air. No shadow (the sun already shapes the hard patch).
+	var sun_spot := SpotLight3D.new()
+	sun_spot.position = Vector3(1.3, 6.8, 4.1)
+	sun_spot.basis = Basis.looking_at(
+		Vector3(0.355, -0.743, -0.567).normalized(), Vector3.UP)
+	sun_spot.light_color = Color(1.0, 0.93, 0.78)
+	sun_spot.light_energy = 1.6
+	sun_spot.spot_range = 15.0
+	sun_spot.spot_angle = 21.0
+	sun_spot.spot_attenuation = 1.0
+	sun_spot.shadow_enabled = false
+	sun_spot.light_volumetric_fog_energy = 1.4
+	add_child(sun_spot)
+	# Dust motes concentrated in the sun beam (crack -> floor patch).
+	shaft_dust_fx = make_particles(self, Vector3(2.9, 3.35, 1.55), 110, 9.0,
+		0.02, _particle_mat(Color(1.0, 0.94, 0.80, 0.80)), 7.0)
+	shaft_dust_fx.basis = Basis.looking_at(
+		Vector3(-0.355, 0.743, 0.567).normalized(), Vector3.UP)
+	var shaft_pm := ParticleProcessMaterial.new()
+	shaft_pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	shaft_pm.emission_box_extents = Vector3(1.5, 1.1, 4.6)
+	shaft_pm.direction = Vector3(0, 0, 1)
+	shaft_pm.spread = 30.0
+	shaft_pm.gravity = Vector3.ZERO
+	shaft_pm.initial_velocity_min = 0.04
+	shaft_pm.initial_velocity_max = 0.16
+	shaft_pm.scale_min = 0.6
+	shaft_pm.scale_max = 1.5
+	shaft_dust_fx.process_material = shaft_pm
+	# Bounce fill: three big warm omnis high in the cave stand in for
+	# light bouncing off the sun patch, forge and lamps. This (plus the
+	# raised ambient) is what replaces the old unshadowed sun flood.
+	for bounce_pos in [Vector3(-7.5, 5.9, -3.0), Vector3(7.5, 5.9, -3.0),
+			Vector3(0, 5.9, 7.5)]:
+		var bounce := omni(self, bounce_pos, Color(1.0, 0.86, 0.70), 1.0, 16.0)
+		bounce.omni_attenuation = 1.35
+	# Organic rock formations embedded in the walls (instanced decor;
+	# the flat walls behind them handle collision).
+	for wall_i in range(130):
 		var side: int = rng.randi_range(0, 3)
-		var p := Vector3.ZERO
+		var wp := Vector3.ZERO
 		match side:
-			0: p = Vector3(rng.randf_range(-14.5, 14.5), rng.randf_range(0.1, 6.6), 13.15)
-			1: p = Vector3(-15.15, rng.randf_range(0.1, 6.6), rng.randf_range(-12.5, 12.5))
-			2: p = Vector3(15.15, rng.randf_range(0.1, 6.6), rng.randf_range(-12.5, 12.5))
+			0: wp = Vector3(rng.randf_range(-14.5, 14.5), rng.randf_range(0.1, 6.6), 13.15)
+			1: wp = Vector3(-15.15, rng.randf_range(0.1, 6.6), rng.randf_range(-12.5, 12.5))
+			2: wp = Vector3(15.15, rng.randf_range(0.1, 6.6), rng.randf_range(-12.5, 12.5))
 			3:
-				var x: float = rng.randf_range(-14.5, 14.5)
-				if absf(x) < 3.2:
-					x = 3.8 * signf(x + 0.01)
-				p = Vector3(x, rng.randf_range(0.1, 6.6), -13.15)
-		rock_blob(self, p, rng.randf_range(0.55, 1.9),
-			rock_dark if i % 2 == 0 else rock, rng.randf_range(0.6, 1.15))
-	# Ceiling rocks so the roof reads as stone, not a slab.
-	for i in range(46):
-		rock_blob(self, Vector3(rng.randf_range(-14.5, 14.5), 7.05,
-			rng.randf_range(-12.5, 12.5)), rng.randf_range(0.7, 1.7), rock_dark, 0.55)
-	# Stalactites + stalagmites: instanced cones (was 134 cylinder draws).
-	for i in range(52):
-		var h: float = rng.randf_range(0.9, 2.9)
-		var px: float = rng.randf_range(-14, 14)
-		var pz: float = rng.randf_range(-12, 12)
-		var base_r: float = rng.randf_range(0.30, 0.55)
-		_add_instance("stalactites", _cone_mesh(true), rock_dark,
-			Transform3D(Basis.from_scale(Vector3(base_r * 2.0, h, base_r * 2.0)),
-				Vector3(px, 7.0 - h * 0.5, pz)))
-	for i in range(30):
-		var edge: int = rng.randi_range(0, 3)
-		var p2 := Vector3.ZERO
-		match edge:
-			0: p2 = Vector3(rng.randf_range(-13.5, 13.5), 0, rng.randf_range(10.6, 12.3))
-			1: p2 = Vector3(rng.randf_range(-14.3, -12.6), 0, rng.randf_range(-11, 11))
-			2: p2 = Vector3(rng.randf_range(12.6, 14.3), 0, rng.randf_range(-11, 11))
-			3:
-				var x2: float = rng.randf_range(-13.5, 13.5)
-				if absf(x2) < 3.4:
-					x2 = 4.2 * signf(x2 + 0.01)
-				p2 = Vector3(x2, 0, rng.randf_range(-12.3, -10.8))
-		var h2: float = rng.randf_range(0.7, 2.3)
-		var r2: float = rng.randf_range(0.34, 0.60)
-		_add_instance("stalagmites", _cone_mesh(false), rock,
-			Transform3D(Basis.from_scale(Vector3(r2 * 2.0, h2, r2 * 2.0)),
-				p2 + Vector3(0, h2 * 0.5, 0)))
-		shadow_blob(self, p2, rng.randf_range(0.5, 0.85))
-	# Rock pillars fused to the side walls.
-	for px2 in [-14.1, 14.1]:
-		for pz2 in [-6.0, 8.5]:
-			for seg in range(5):
-				rock_blob(self, Vector3(px2 + rng.randf_range(-0.15, 0.15),
-					0.7 + seg * 1.35, pz2 + rng.randf_range(-0.15, 0.15)),
-					rng.randf_range(0.95, 1.25), rock, 0.85)
-	# Rubble clusters with contact shadows.
-	for i in range(20):
-		var p3 := Vector3(rng.randf_range(-13.5, 13.5), 0.18, rng.randf_range(-11.5, 11.5))
-		if p3.distance_to(Vector3(0, 0.18, 9)) < 3.0:
+				var wx: float = rng.randf_range(-14.5, 14.5)
+				if absf(wx) < 3.2:
+					wx = 3.8 * signf(wx + 0.01)
+				wp = Vector3(wx, rng.randf_range(0.1, 6.6), -13.15)
+		rock_blob(self, wp, rng.randf_range(0.55, 1.9),
+			rock_dark if wall_i % 2 == 0 else rock, rng.randf_range(0.6, 1.15))
+	# Ceiling rocks so the roof reads as stone, not a slab. Keep the
+	# crack clear: non-casting decor over the hole would leak light
+	# visually (bright blob floating in the beam).
+	for ceil_i in range(48):
+		var cp := Vector3(rng.randf_range(-14.5, 14.5), 7.05,
+			rng.randf_range(-12.5, 12.5))
+		if cp.x > -1.6 and cp.x < 4.2 and cp.z > 1.5 and cp.z < 6.7:
 			continue
-		shadow_blob(self, p3, rng.randf_range(0.7, 1.2))
-		for j in range(rng.randi_range(2, 5)):
-			rock_blob(self, p3 + Vector3(rng.randf_range(-0.55, 0.55),
+		rock_blob(self, cp, rng.randf_range(0.7, 1.7), rock_dark, 0.55)
+	# Stalactites (instanced cones), none hanging in the sun crack.
+	for st_i in range(54):
+		var st_h: float = rng.randf_range(0.9, 2.9)
+		var st_x: float = rng.randf_range(-14, 14)
+		var st_z: float = rng.randf_range(-12, 12)
+		if st_x > -1.2 and st_x < 3.8 and st_z > 1.9 and st_z < 6.3:
+			continue
+		var st_r: float = rng.randf_range(0.30, 0.55)
+		_add_instance("stalactites", _cone_mesh(true), rock_dark,
+			Transform3D(Basis.from_scale(Vector3(st_r * 2.0, st_h, st_r * 2.0)),
+				Vector3(st_x, 7.0 - st_h * 0.5, st_z)))
+	# Stalagmites around the edges.
+	for sm_i in range(24):
+		var edge: int = rng.randi_range(0, 3)
+		var sm_p := Vector3.ZERO
+		match edge:
+			0: sm_p = Vector3(rng.randf_range(-13.5, 13.5), 0, rng.randf_range(10.6, 12.3))
+			1: sm_p = Vector3(rng.randf_range(-14.3, -12.6), 0, rng.randf_range(-11, 11))
+			2: sm_p = Vector3(rng.randf_range(12.6, 14.3), 0, rng.randf_range(-11, 11))
+			3:
+				var sm_x: float = rng.randf_range(-13.5, 13.5)
+				if absf(sm_x) < 3.4:
+					sm_x = 4.2 * signf(sm_x + 0.01)
+				sm_p = Vector3(sm_x, 0, rng.randf_range(-12.3, -10.8))
+		var sm_h: float = rng.randf_range(0.7, 2.3)
+		var sm_r: float = rng.randf_range(0.34, 0.60)
+		_add_instance("stalagmites", _cone_mesh(false), rock,
+			Transform3D(Basis.from_scale(Vector3(sm_r * 2.0, sm_h, sm_r * 2.0)),
+				sm_p + Vector3(0, sm_h * 0.5, 0)))
+		shadow_blob(self, sm_p, rng.randf_range(0.5, 0.85))
+	# Stalagmite divider cluster west-center: breaks the big open box
+	# into a west alcove (generator side) and the central floor.
+	for div in [[-8.6, -2.6, 2.4], [-9.3, -0.9, 1.7], [-8.4, 0.7, 2.0],
+			[-9.5, 2.2, 1.3], [-7.9, -4.0, 1.5], [-10.2, -2.0, 1.1],
+			[-7.7, 1.9, 1.2], [-9.0, 3.6, 0.9]]:
+		var div_r: float = rng.randf_range(0.42, 0.62)
+		_add_instance("stalagmites", _cone_mesh(false), rock_dark,
+			Transform3D(Basis.from_scale(Vector3(div_r * 2.0, div[2], div_r * 2.0)),
+				Vector3(div[0], div[2] * 0.5, div[1])))
+		shadow_blob(self, Vector3(div[0], 0, div[1]), 0.8)
+	# Free-standing rock pillars (colliding core + instanced blobs).
+	for pillar_pos in [Vector3(-4.8, 0, 2.8), Vector3(8.8, 0, -3.4)]:
+		box(self, pillar_pos + Vector3(0, 3.6, 0), Vector3(1.6, 7.2, 1.6),
+			rock, true, Vector3(0, rng.randf_range(0, 0.6), 0), true)
+		for seg in range(6):
+			rock_blob(self, pillar_pos + Vector3(rng.randf_range(-0.45, 0.45),
+				0.6 + seg * 1.18, rng.randf_range(-0.45, 0.45)),
+				rng.randf_range(0.95, 1.30), rock if seg % 2 == 0 else rock_dark, 0.85)
+		shadow_blob(self, pillar_pos, 1.5)
+	# Rock pillars fused to the side walls.
+	for fused in [Vector3(-14.1, 0, -6.0), Vector3(-14.1, 0, 8.5),
+			Vector3(14.1, 0, 0.8), Vector3(14.1, 0, 11.0)]:
+		for fseg in range(5):
+			rock_blob(self, fused + Vector3(rng.randf_range(-0.15, 0.15),
+				0.7 + fseg * 1.35, rng.randf_range(-0.15, 0.15)),
+				rng.randf_range(0.95, 1.25), rock, 0.85)
+	# Uneven floor: flat rock slabs + rubble clusters with contact
+	# shadows. Kept clear of spawn, the bench approach and door path.
+	for slab_i in range(26):
+		var slab_p := Vector3(rng.randf_range(-13.5, 13.5), 0.03,
+			rng.randf_range(-11.5, 11.5))
+		if slab_p.distance_to(Vector3(0, 0, 9)) < 2.6:
+			continue
+		rock_blob(self, slab_p, rng.randf_range(0.5, 1.15),
+			rock_dark if slab_i % 2 == 0 else rock, 0.22)
+	for rub_i in range(22):
+		var rub_p := Vector3(rng.randf_range(-13.5, 13.5), 0.18,
+			rng.randf_range(-11.5, 11.5))
+		if rub_p.distance_to(Vector3(0, 0.18, 9)) < 3.0:
+			continue
+		if absf(rub_p.x) < 2.6 and rub_p.z < -8.0:
+			continue # door path
+		shadow_blob(self, rub_p, rng.randf_range(0.7, 1.2))
+		for rub_j in range(rng.randi_range(2, 5)):
+			rock_blob(self, rub_p + Vector3(rng.randf_range(-0.55, 0.55),
 				rng.randf_range(0.0, 0.22), rng.randf_range(-0.55, 0.55)),
-				rng.randf_range(0.22, 0.62), rock if j % 2 == 0 else rock_dark, 0.6)
+				rng.randf_range(0.22, 0.62), rock if rub_j % 2 == 0 else rock_dark, 0.6)
 	# Pebble scatter via one MultiMesh (cheap ground detail).
 	var pebble_mesh := _rock_mesh().duplicate() as ArrayMesh
 	pebble_mesh.surface_set_material(0, rock_dark)
@@ -1135,62 +1301,61 @@ func _build_cave() -> void:
 	pebbles.transform_format = MultiMesh.TRANSFORM_3D
 	pebbles.mesh = pebble_mesh
 	pebbles.instance_count = 260
-	for i in range(260):
-		var sc: float = rng.randf_range(0.5, 2.2)
-		var basis := Basis.from_euler(Vector3(rng.randf_range(0, TAU),
+	for peb_i in range(260):
+		var peb_s: float = rng.randf_range(0.5, 2.2)
+		var peb_basis := Basis.from_euler(Vector3(rng.randf_range(0, TAU),
 			rng.randf_range(0, TAU), rng.randf_range(0, TAU))) \
-			.scaled(Vector3(sc, sc * 0.55, sc) * 0.09)
-		pebbles.set_instance_transform(i, Transform3D(basis,
+			.scaled(Vector3(peb_s, peb_s * 0.55, peb_s) * 0.09)
+		pebbles.set_instance_transform(peb_i, Transform3D(peb_basis,
 			Vector3(rng.randf_range(-14.4, 14.4), 0.02, rng.randf_range(-12.4, 12.4))))
 	var pebble_node := MultiMeshInstance3D.new()
 	pebble_node.multimesh = pebbles
 	pebble_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(pebble_node)
-	# Dust motes drifting in the lamp light.
+	# General dust motes drifting in the lamp light.
 	dust_fx = make_particles(self, Vector3(0, 3.0, 0), 240, 7.0, 0.016,
 		_particle_mat(Color(1.0, 0.92, 0.78, 0.55)), 16.0)
 	dust_fx.custom_aabb = AABB(Vector3(-16, -3.5, -14), Vector3(32, 7, 28))
-	var dpm := ParticleProcessMaterial.new()
-	dpm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	dpm.emission_box_extents = Vector3(14.0, 2.8, 12.0)
-	dpm.direction = Vector3(0.3, -0.25, 0.2)
-	dpm.spread = 40.0
-	dpm.gravity = Vector3.ZERO
-	dpm.initial_velocity_min = 0.05
-	dpm.initial_velocity_max = 0.22
-	dpm.scale_min = 0.6
-	dpm.scale_max = 1.6
-	dust_fx.process_material = dpm
+	var dust_pm := ParticleProcessMaterial.new()
+	dust_pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	dust_pm.emission_box_extents = Vector3(14.0, 2.8, 12.0)
+	dust_pm.direction = Vector3(0.3, -0.25, 0.2)
+	dust_pm.spread = 40.0
+	dust_pm.gravity = Vector3.ZERO
+	dust_pm.initial_velocity_min = 0.05
+	dust_pm.initial_velocity_max = 0.22
+	dust_pm.scale_min = 0.6
+	dust_pm.scale_max = 1.6
+	dust_fx.process_material = dust_pm
 
 	# ---- Locked steel cave door (blast it open in Mark I) ----
 	var door_mat := tex_mat(Color(0.50, 0.53, 0.58), "metal", 0.62, 0.75)
 	door_mesh = box(self, Vector3(0, 2.1, -13.5), Vector3(4.0, 4.2, 0.45), door_mat, false, Vector3.ZERO, true)
 	door_body = StaticBody3D.new()
-	var dshape := CollisionShape3D.new()
-	var dbox := BoxShape3D.new()
-	dbox.size = Vector3(4.0, 4.2, 0.6)
-	dshape.shape = dbox
-	door_body.add_child(dshape)
+	var door_shape := CollisionShape3D.new()
+	var door_box := BoxShape3D.new()
+	door_box.size = Vector3(4.0, 4.2, 0.6)
+	door_shape.shape = door_box
+	door_body.add_child(door_shape)
 	door_body.position = Vector3(0, 2.1, -13.5)
 	add_child(door_body)
-	for i in range(3): # reinforcing ribs + warning stripes
-		box(self, Vector3(0, 0.8 + i * 1.3, -13.22), Vector3(3.8, 0.22, 0.1),
+	for rib_i in range(3): # reinforcing ribs + warning stripes
+		box(self, Vector3(0, 0.8 + rib_i * 1.3, -13.22), Vector3(3.8, 0.22, 0.1),
 			tex_mat(Color(0.62, 0.65, 0.69), "metal", 0.58, 0.78), false)
-	for sx in [-1.75, 1.75]: # vertical frame posts
-		box(self, Vector3(sx, 2.1, -13.2), Vector3(0.28, 4.3, 0.14),
+	for post_x in [-1.75, 1.75]: # vertical frame posts
+		box(self, Vector3(post_x, 2.1, -13.2), Vector3(0.28, 4.3, 0.14),
 			tex_mat(Color(0.36, 0.38, 0.42), "metal", 0.60, 0.75), false)
 	box(self, Vector3(0, 3.55, -13.2), Vector3(3.8, 0.3, 0.08),
 		mat(Color(0.95, 0.58, 0.10), 0.6, 0.1, 0.55), false)
-	omni(self, Vector3(0, 4.6, -11.5), Color(1.0, 0.35, 0.2), 0.9, 6.5) # red warning lamp
+	omni(self, Vector3(0, 4.6, -11.5), Color(1.0, 0.35, 0.2), 1.1, 6.5) # red warning lamp
 	sphere(self, Vector3(0, 4.6, -12.9), 0.12, mat(Color(1, 0.25, 0.15), 0.3, 0, 3.0))
 	glow_sprite(self, Vector3(0, 4.6, -12.75), Color(1.0, 0.30, 0.18, 0.40), 1.1)
 	shadow_blob(self, Vector3(0, 0, -12.6), 2.4)
 
-	# ---- Workbench (build Mark I here) ----
-	_build_workbench(cave_bench_pos + Vector3(0, 0, -0.6), 0.0)
-	# Suit frame beside the bench: parts appear as you build them.
+	# ---- Workbench NW (build Mark I here) + suit frame beside it ----
+	_build_workbench(cave_bench_pos + Vector3(0, 0, -0.8), 0.0)
 	suit_frame = Node3D.new()
-	suit_frame.position = Vector3(3.4, 0, -9.8)
+	suit_frame.position = Vector3(-2.6, 0, -10.1)
 	add_child(suit_frame)
 	cylinder(suit_frame, Vector3(0, 0.5, 0), 0.09, 0.16, 1.0, mat(Color(0.2, 0.2, 0.22), 0.5, 0.8))
 	var frame_mat := tex_mat(_tint(SUIT_COLORS[1], 1.5), "suit", 0.68, 0.70)
@@ -1206,14 +1371,13 @@ func _build_cave() -> void:
 		frame_mat, false, Vector3(0.10, 0, 0)).name = "Faceplate"
 	box(suit_frame, Vector3(0, 2.42, 0.30), Vector3(0.36, 0.06, 0.04),
 		mat(Color(0.75, 0.95, 1.0), 0.25, 0, 2.4), false).name = "Visor"
-	# Pauldrons, chest plate, abs, boots: articulation over the boxes.
 	sphere(suit_frame, Vector3(-0.62, 2.02, 0), 0.30, frame_mat, Vector3(1, 0.8, 1)).name = "PauldronL"
 	sphere(suit_frame, Vector3(0.62, 2.02, 0), 0.30, frame_mat, Vector3(1, 0.8, 1)).name = "PauldronR"
 	box(suit_frame, Vector3(0, 1.78, 0.27), Vector3(0.72, 0.62, 0.10),
 		frame_mat, false, Vector3(-0.08, 0, 0)).name = "ChestPlate"
-	for i in range(3):
-		box(suit_frame, Vector3(0, 1.28 - i * 0.17, 0.24), Vector3(0.55, 0.12, 0.08),
-			frame_mat, false).name = "Abs%d" % i
+	for abs_i in range(3):
+		box(suit_frame, Vector3(0, 1.28 - abs_i * 0.17, 0.24), Vector3(0.55, 0.12, 0.08),
+			frame_mat, false).name = "Abs%d" % abs_i
 	box(suit_frame, Vector3(-0.24, 0.10, 0.08), Vector3(0.38, 0.20, 0.58),
 		frame_mat, false).name = "BootL"
 	box(suit_frame, Vector3(0.24, 0.10, 0.08), Vector3(0.38, 0.20, 0.58),
@@ -1222,129 +1386,160 @@ func _build_cave() -> void:
 		mat(Color(0.65, 0.92, 1.0), 0.2, 0, 3.4))
 	reactor_glow.name = "Reactor"
 	var reactor_ring := MeshInstance3D.new()
-	var rtorus := TorusMesh.new()
-	rtorus.inner_radius = 0.13
-	rtorus.outer_radius = 0.19
-	rtorus.rings = 32
-	rtorus.ring_segments = 10
-	rtorus.material = tex_mat(Color(0.75, 0.72, 0.62), "metal", 0.4, 0.9)
-	reactor_ring.mesh = rtorus
+	var reactor_torus := TorusMesh.new()
+	reactor_torus.inner_radius = 0.13
+	reactor_torus.outer_radius = 0.19
+	reactor_torus.rings = 32
+	reactor_torus.ring_segments = 10
+	reactor_torus.material = tex_mat(Color(0.75, 0.72, 0.62), "metal", 0.4, 0.9)
+	reactor_ring.mesh = reactor_torus
 	reactor_ring.position = Vector3(0, 1.75, 0.35)
 	reactor_ring.name = "ReactorRing"
 	suit_frame.add_child(reactor_ring)
 	glow_sprite(suit_frame, Vector3(0, 1.75, 0.40),
 		Color(0.55, 0.85, 1.0, 0.6), 0.85)
 	var reactor_light := omni(suit_frame, Vector3(0, 1.75, 0.75),
-		Color(0.55, 0.85, 1.0), 0.65, 4.0)
+		Color(0.55, 0.85, 1.0), 0.8, 4.5)
 	reactor_light.light_volumetric_fog_energy = 0.7
-	shadow_blob(self, Vector3(3.4, 0, -9.8), 1.15)
-	for child in suit_frame.get_children():
-		if child is MeshInstance3D:
-			if not (str(child.name) in ["Reactor", "Visor"]):
-				child.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			if child.position.y > 0.9:
-				child.visible = false
+	shadow_blob(self, Vector3(-2.6, 0, -10.1), 1.15)
+	for frame_child in suit_frame.get_children():
+		if frame_child is MeshInstance3D:
+			if not (str(frame_child.name) in ["Reactor", "Visor"]):
+				frame_child.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			if frame_child.position.y > 0.9:
+				frame_child.visible = false
 	(suit_frame.get_node("BootL") as MeshInstance3D).visible = false
 	(suit_frame.get_node("BootR") as MeshInstance3D).visible = false
 	(suit_frame.get_node("ReactorRing") as MeshInstance3D).visible = false
 
-	# ---- Forge corner (west) ----
-	box(self, Vector3(-11.5, 0.7, -9), Vector3(3.4, 1.4, 2.6), rock_dark, true, Vector3.ZERO, true)
-	box(self, Vector3(-11.5, 1.5, -9), Vector3(2.6, 0.25, 1.8),
+	# ---- Forge on the east wall (opening faces west) ----
+	box(self, Vector3(12.7, 0.7, -6.5), Vector3(3.2, 1.4, 3.4), rock_dark, true, Vector3.ZERO, true)
+	box(self, Vector3(12.4, 1.5, -6.5), Vector3(2.2, 0.25, 2.6),
 		mat(Color(1.0, 0.42, 0.08), 0.9, 0, 3.0), false)
-	for i in range(7): # glowing coals
-		sphere(self, Vector3(-11.5 + rng.randf_range(-1.0, 1.0), 1.66,
-			-9 + rng.randf_range(-0.6, 0.6)), rng.randf_range(0.10, 0.20),
+	for coal_i in range(8): # glowing coals
+		sphere(self, Vector3(12.4 + rng.randf_range(-0.8, 0.8), 1.66,
+			-6.5 + rng.randf_range(-1.0, 1.0)), rng.randf_range(0.10, 0.20),
 			mat(Color(1.0, 0.50, 0.12), 0.9, 0, rng.randf_range(2.2, 3.6)))
-	cylinder(self, Vector3(-12.4, 3.4, -9.8), 0.4, 0.55, 4.2, rock_dark)
-	forge_light = omni(self, Vector3(-11.5, 2.3, -9), Color(1.0, 0.5, 0.18), 2.2, 11.0)
+	cylinder(self, Vector3(12.6, 3.15, -6.5), 0.5, 1.55, 1.25, rock_dark) # hood
+	cylinder(self, Vector3(13.9, 4.6, -8.2), 0.4, 0.55, 4.6, rock_dark) # chimney
+	forge_light = omni(self, Vector3(11.4, 2.4, -6.5), Color(1.0, 0.5, 0.18), 2.6, 12.0)
 	forge_light.shadow_enabled = true
 	forge_light.light_volumetric_fog_energy = 0.7
-	glow_sprite(self, Vector3(-11.5, 1.95, -9), Color(1.0, 0.48, 0.14, 0.38), 2.8)
-	sparks_fx = make_particles(self, Vector3(-11.5, 1.75, -9), 60, 1.3, 0.022,
+	glow_sprite(self, Vector3(12.2, 1.95, -6.5), Color(1.0, 0.48, 0.14, 0.38), 2.8)
+	sparks_fx = make_particles(self, Vector3(12.4, 1.8, -6.5), 60, 1.3, 0.022,
 		_particle_mat(Color(1.0, 0.68, 0.22), 3.2), 5.0)
-	var spm := ParticleProcessMaterial.new()
-	spm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	spm.emission_box_extents = Vector3(1.1, 0.1, 0.7)
-	spm.direction = Vector3(0.15, 1, 0.1)
-	spm.spread = 26.0
-	spm.gravity = Vector3(0, -2.6, 0)
-	spm.initial_velocity_min = 1.6
-	spm.initial_velocity_max = 3.4
-	spm.scale_min = 0.7
-	spm.scale_max = 1.5
-	spm.scale_curve = _scale_curve([Vector2(0, 1.0), Vector2(1, 0.15)])
-	sparks_fx.process_material = spm
-	shadow_blob(self, Vector3(-11.5, 0, -9), 2.3)
-	box(self, Vector3(-9.2, 0.45, -6.5), Vector3(1.6, 0.9, 0.8),
+	var spark_pm := ParticleProcessMaterial.new()
+	spark_pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	spark_pm.emission_box_extents = Vector3(0.8, 0.1, 1.1)
+	spark_pm.direction = Vector3(-0.15, 1, 0.1)
+	spark_pm.spread = 26.0
+	spark_pm.gravity = Vector3(0, -2.6, 0)
+	spark_pm.initial_velocity_min = 1.6
+	spark_pm.initial_velocity_max = 3.4
+	spark_pm.scale_min = 0.7
+	spark_pm.scale_max = 1.5
+	spark_pm.scale_curve = _scale_curve([Vector2(0, 1.0), Vector2(1, 0.15)])
+	sparks_fx.process_material = spark_pm
+	shadow_blob(self, Vector3(12.7, 0, -6.5), 2.3)
+	box(self, Vector3(10.0, 0.45, -4.0), Vector3(1.6, 0.9, 0.8),
 		tex_mat(Color(0.42, 0.43, 0.46), "metal", 0.5, 0.85),
-		true, Vector3.ZERO, true) # anvil block
-	shadow_blob(self, Vector3(-9.2, 0, -6.5), 1.1)
+		true, Vector3(0, 0.4, 0), true) # anvil block
+	shadow_blob(self, Vector3(10.0, 0, -4.0), 1.1)
 
-	# ---- Crates, barrels, shelves, cot (captive's corner) ----
+	# ---- Crates + barrels (new arrangement) ----
 	var crate_mat := tex_mat(Color(0.78, 0.64, 0.46), "wood", 0.92)
-	var crate2 := tex_mat(Color(0.50, 0.56, 0.46), "metal", 0.62, 0.55)
+	var crate2_mat := tex_mat(Color(0.50, 0.56, 0.46), "metal", 0.62, 0.55)
 	var crate_spots: Array = [
-		[Vector3(11.5, 0.75, -10), 1.5], [Vector3(13.1, 0.6, -9.2), 1.2],
-		[Vector3(12.2, 2.05, -10.1), 1.1], [Vector3(-13, 0.75, 6), 1.5],
-		[Vector3(-11.4, 0.6, 7.2), 1.2], [Vector3(12.8, 0.75, 8.5), 1.5],
-		[Vector3(11.2, 0.55, 10.2), 1.1], [Vector3(-6.5, 0.6, 11.8), 1.2],
-		[Vector3(7.5, 0.6, -11.8), 1.2], [Vector3(-8.5, 0.6, -11.6), 1.2]]
-	for i in range(crate_spots.size()):
-		var c: Array = crate_spots[i]
-		box(self, c[0], Vector3.ONE * c[1], crate_mat if i % 2 == 0 else crate2,
+		[Vector3(-12.6, 0.75, -10.6), 1.5], [Vector3(-11.0, 0.6, -11.4), 1.2],
+		[Vector3(-12.4, 2.05, -10.7), 1.1], [Vector3(12.3, 0.75, -11.6), 1.5],
+		[Vector3(10.7, 0.6, -12.0), 1.2], [Vector3(-12.8, 0.75, 9.6), 1.5],
+		[Vector3(-11.2, 0.55, 10.8), 1.1], [Vector3(12.7, 0.75, 9.2), 1.5],
+		[Vector3(11.1, 0.55, 10.4), 1.1], [Vector3(-8.8, 0.6, -12.2), 1.2],
+		[Vector3(8.2, 0.6, 12.0), 1.2], [Vector3(-13.2, 0.6, -6.2), 1.2]]
+	for crate_i in range(crate_spots.size()):
+		var crate_entry: Array = crate_spots[crate_i]
+		var crate_pos: Vector3 = crate_entry[0]
+		box(self, crate_pos, Vector3.ONE * crate_entry[1],
+			crate_mat if crate_i % 2 == 0 else crate2_mat,
 			true, Vector3(0, rng.randf_range(-0.25, 0.25), 0), true)
-		if (c[0] as Vector3).y < 1.0:
-			shadow_blob(self, Vector3(c[0].x, 0, c[0].z), c[1] * 0.85)
-	for p in [Vector3(13.8, 0.65, -4), Vector3(13.8, 0.65, -2.4), Vector3(-13.8, 0.65, -2),
-			Vector3(-13.8, 0.65, 0.2), Vector3(6.2, 0.65, 11.9)]:
-		cylinder(self, p, 0.42, 0.42, 1.3,
+		if crate_pos.y < 1.0:
+			shadow_blob(self, Vector3(crate_pos.x, 0, crate_pos.z), crate_entry[1] * 0.85)
+	for barrel_pos in [Vector3(14.0, 0.65, -9.6), Vector3(13.9, 0.65, 4.6),
+			Vector3(13.9, 0.65, 6.2), Vector3(-13.9, 0.65, -7.0),
+			Vector3(-13.9, 0.65, 8.2), Vector3(6.4, 0.65, 12.3)]:
+		cylinder(self, barrel_pos, 0.42, 0.42, 1.3,
 			tex_mat(Color(0.55, 0.60, 0.48), "metal", 0.55, 0.7),
 			Vector3.ZERO, true)
-		for ry in [-0.38, 0.0, 0.38]:
-			var rib := MeshInstance3D.new()
-			var rtorus2 := TorusMesh.new()
-			rtorus2.inner_radius = 0.40
-			rtorus2.outer_radius = 0.455
-			rtorus2.rings = 24
-			rtorus2.ring_segments = 8
-			rtorus2.material = tex_mat(Color(0.42, 0.46, 0.38), "metal", 0.5, 0.75)
-			rib.mesh = rtorus2
-			rib.position = p + Vector3(0, ry, 0)
-			rib.rotation.x = PI / 2.0
-			add_child(rib)
-		shadow_blob(self, Vector3(p.x, 0, p.z), 0.62)
-	# Cot + small table where you wake up.
-	box(self, Vector3(3.2, 0.35, 10.5), Vector3(2.4, 0.35, 1.1), tex_mat(Color(0.48, 0.52, 0.58), "concrete", 1.0), true, Vector3.ZERO, true)
-	shadow_blob(self, Vector3(3.2, 0, 10.5), 1.5)
-	box(self, Vector3(4.1, 0.62, 10.5), Vector3(0.6, 0.18, 0.8), mat(Color(0.75, 0.74, 0.70), 1.0), false)
-	# Hanging work lamps.
-	for p in [Vector3(0, 5.6, -6), Vector3(-8, 5.4, 2), Vector3(8, 5.4, 2), Vector3(0, 5.6, 8)]:
-		cylinder(self, p + Vector3(0, 0.8, 0), 0.025, 0.025, 1.6, mat(Color(0.1, 0.1, 0.1), 0.8), Vector3.ZERO)
-		cylinder(self, p + Vector3(0, 0.16, 0), 0.05, 0.30, 0.24,
+		for rib_y in [-0.38, 0.0, 0.38]:
+			var barrel_rib := MeshInstance3D.new()
+			var barrel_torus := TorusMesh.new()
+			barrel_torus.inner_radius = 0.40
+			barrel_torus.outer_radius = 0.455
+			barrel_torus.rings = 24
+			barrel_torus.ring_segments = 8
+			barrel_torus.material = tex_mat(Color(0.42, 0.46, 0.38), "metal", 0.5, 0.75)
+			barrel_rib.mesh = barrel_torus
+			barrel_rib.position = barrel_pos + Vector3(0, rib_y, 0)
+			barrel_rib.rotation.x = PI / 2.0
+			add_child(barrel_rib)
+		shadow_blob(self, Vector3(barrel_pos.x, 0, barrel_pos.z), 0.62)
+	# Supply shelves on the south wall (west of spawn).
+	var shelf_mat := tex_mat(Color(0.66, 0.55, 0.42), "wood", 0.85)
+	for shelf_y in [1.15, 1.85, 2.55]:
+		box(self, Vector3(-9.0, shelf_y, 12.55), Vector3(4.6, 0.12, 0.75),
+			shelf_mat, true, Vector3.ZERO, true)
+		for jar_i in range(5):
+			var jar_x: float = -10.9 + jar_i * 0.95 + rng.randf_range(-0.15, 0.15)
+			if jar_i % 2 == 0:
+				cylinder(self, Vector3(jar_x, shelf_y + 0.28, 12.55),
+					0.16, 0.18, 0.45, tex_mat(Color(0.55, 0.60, 0.48), "metal", 0.55, 0.7))
+			else:
+				box(self, Vector3(jar_x, shelf_y + 0.26, 12.55),
+					Vector3(0.42, 0.42, 0.42), crate2_mat, false,
+					Vector3(0, rng.randf_range(-0.3, 0.3), 0))
+	for upright_x in [-11.2, -6.8]:
+		box(self, Vector3(upright_x, 1.45, 12.55), Vector3(0.14, 2.9, 0.75),
+			shelf_mat, true, Vector3.ZERO, true)
+	shadow_blob(self, Vector3(-9.0, 0, 12.3), 2.2)
+	# Cot + side table SE, where you wake up.
+	box(self, Vector3(5.4, 0.35, 10.9), Vector3(2.6, 0.35, 1.15),
+		tex_mat(Color(0.48, 0.52, 0.58), "concrete", 1.0),
+		true, Vector3(0, -0.12, 0), true)
+	shadow_blob(self, Vector3(5.4, 0, 10.9), 1.6)
+	box(self, Vector3(6.35, 0.62, 10.85), Vector3(0.65, 0.18, 0.85),
+		mat(Color(0.75, 0.74, 0.70), 1.0), false, Vector3(0, -0.12, 0))
+	box(self, Vector3(3.8, 0.45, 11.7), Vector3(0.85, 0.9, 0.85),
+		shelf_mat, true, Vector3.ZERO, true)
+	sphere(self, Vector3(3.8, 1.08, 11.7), 0.11, mat(Color(1.0, 0.85, 0.55), 0.3, 0, 2.6))
+	glow_sprite(self, Vector3(3.8, 1.08, 11.7), Color(1.0, 0.82, 0.52, 0.42), 1.0)
+	omni(self, Vector3(3.8, 1.35, 11.7), Color(1.0, 0.82, 0.55), 0.7, 5.0)
+	# Hanging work lamps: brighter than v0.1.7 (2.0/11 m vs 1.25/9.5 m)
+	# because they now carry the cave with the ambient/bounce fill
+	# instead of riding on top of an unshadowed sun flood.
+	for lamp_pos in [Vector3(-6.5, 5.5, -9.0), Vector3(10.5, 5.4, -6.5),
+			Vector3(-10.0, 5.4, 1.0), Vector3(8.0, 5.4, 7.5),
+			Vector3(2.5, 5.6, -9.5)]:
+		cylinder(self, lamp_pos + Vector3(0, 1.05, 0), 0.025, 0.025, 2.2,
+			mat(Color(0.1, 0.1, 0.1), 0.8), Vector3.ZERO)
+		cylinder(self, lamp_pos + Vector3(0, 0.16, 0), 0.05, 0.30, 0.24,
 			tex_mat(Color(0.30, 0.32, 0.34), "metal", 0.5, 0.8))
-		sphere(self, p, 0.14, mat(Color(1.0, 0.85, 0.55), 0.3, 0, 2.4))
-		glow_sprite(self, p, Color(1.0, 0.82, 0.52, 0.38), 1.7)
-		var lamp := omni(self, p + Vector3(0, -0.3, 0), Color(1.0, 0.82, 0.55), 1.25, 9.5)
+		sphere(self, lamp_pos, 0.14, mat(Color(1.0, 0.85, 0.55), 0.3, 0, 2.4))
+		glow_sprite(self, lamp_pos, Color(1.0, 0.82, 0.52, 0.38), 1.7)
+		var lamp := omni(self, lamp_pos + Vector3(0, -0.3, 0),
+			Color(1.0, 0.82, 0.55), 2.0, 11.0)
 		lamp.light_volumetric_fog_energy = 0.55
-	# Wall cables + a humming generator (east wall).
-	box(self, Vector3(14.2, 1.0, 2), Vector3(1.2, 2.0, 3.2),
+	# Humming generator on the west wall.
+	box(self, Vector3(-14.3, 1.0, 3.5), Vector3(1.3, 2.0, 3.4),
 		tex_mat(Color(0.46, 0.50, 0.44), "metal", 0.55, 0.75),
 		true, Vector3.ZERO, true)
-	for i in range(5): # vent slats
-		box(self, Vector3(13.58, 0.55 + i * 0.22, 2.9), Vector3(0.06, 0.10, 1.1),
-			mat(Color(0.08, 0.09, 0.09), 0.8, 0.4), false)
-	sphere(self, Vector3(13.55, 1.7, 1.2), 0.09, mat(Color(0.4, 1.0, 0.5), 0.3, 0, 2.6))
-	sphere(self, Vector3(13.55, 1.7, 2.0), 0.09, mat(Color(1.0, 0.7, 0.2), 0.3, 0, 2.6))
-	glow_sprite(self, Vector3(13.45, 1.7, 1.6), Color(0.6, 0.95, 0.6, 0.4), 1.1)
-	omni(self, Vector3(12.6, 2.0, 2), Color(0.7, 0.85, 0.7), 0.6, 6.0)
-	shadow_blob(self, Vector3(14.2, 0, 2), 1.9)
-	# Fake daylight shaft through a crack in the cave roof.
-	var shaft := cylinder(self, Vector3(6.5, 3.6, 4.5), 0.55, 2.1, 7.4,
-		shaft_mat(Color(1.0, 0.94, 0.78, 0.025)), Vector3(0.16, 0, 0.22))
-	shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var shaft_light := omni(self, Vector3(6.5, 2.2, 4.5), Color(1.0, 0.94, 0.80), 0.35, 6.0)
-	shaft_light.light_volumetric_fog_energy = 0.5
+	for vent_i in range(5): # vent slats on the room-facing side
+		box(self, Vector3(-13.62, 0.55 + vent_i * 0.22, 4.4),
+			Vector3(0.06, 0.10, 1.1), mat(Color(0.08, 0.09, 0.09), 0.8, 0.4), false)
+	sphere(self, Vector3(-13.6, 1.7, 2.7), 0.09, mat(Color(0.4, 1.0, 0.5), 0.3, 0, 2.6))
+	sphere(self, Vector3(-13.6, 1.7, 3.5), 0.09, mat(Color(1.0, 0.7, 0.2), 0.3, 0, 2.6))
+	glow_sprite(self, Vector3(-13.5, 1.7, 3.1), Color(0.6, 0.95, 0.6, 0.4), 1.1)
+	omni(self, Vector3(-12.7, 2.0, 3.5), Color(0.7, 0.85, 0.7), 0.8, 6.5)
+	shadow_blob(self, Vector3(-14.3, 0, 3.5), 1.9)
 
 func _build_workbench(pos: Vector3, rot_y: float) -> void:
 	var bench := Node3D.new()
@@ -1371,7 +1566,7 @@ func _build_workbench(pos: Vector3, rot_y: float) -> void:
 	cylinder(bench, Vector3(0.2, 1.16, 0.3), 0.035, 0.035, 0.55,
 		mat(Color(0.6, 0.6, 0.62), 0.35, 0.9), Vector3(0, 0, PI / 2.0))
 	sphere(bench, Vector3(1.35, 1.22, -0.25), 0.11, mat(Color(0.65, 0.92, 1.0), 0.2, 0, 1.8))
-	omni(bench, Vector3(0, 2.1, 0.6), Color(0.75, 0.88, 1.0), 0.85, 6.0)
+	omni(bench, Vector3(0, 2.1, 0.6), Color(0.75, 0.88, 1.0), 1.15, 6.5)
 
 # ==================================================================
 # Escape tunnel + daylight outside
@@ -1408,7 +1603,7 @@ func _build_tunnel_and_outside() -> void:
 		cylinder(self, Vector3(0, 6.45, z), 0.02, 0.02, 1.1, mat(Color(0.1, 0.1, 0.1), 0.8))
 		sphere(self, Vector3(0, 5.8, z), 0.13, mat(Color(1.0, 0.8, 0.5), 0.3, 0, 3.2))
 		glow_sprite(self, Vector3(0, 5.8, z), Color(1.0, 0.78, 0.48, 0.38), 1.6)
-		var tlamp := omni(self, Vector3(0, 5.4, z), Color(1.0, 0.78, 0.5), 1.1, 9.0)
+		var tlamp := omni(self, Vector3(0, 5.4, z), Color(1.0, 0.78, 0.5), 1.5, 9.5)
 		tlamp.light_volumetric_fog_energy = 0.55
 	# Weapons crates stacked in the tunnel (set dressing).
 	var crate_mat := tex_mat(Color(0.50, 0.56, 0.44), "metal", 0.62, 0.55)
@@ -1663,16 +1858,17 @@ func _add_pickup(kind: String, pos: Vector3) -> void:
 
 func _build_pickups() -> void:
 	# Cave: 4 cells (need 3), 7 scrap (need 4), 3 fuel (need 2), 2 medkits.
-	for p in [Vector3(-10.2, 0.9, -6.8), Vector3(12.2, 2.9, -10.1),
-			Vector3(12.8, 1.9, 8.5), Vector3(-12.8, 1.0, 10.6)]:
+	# Positions match the v0.1.9 cave layout (bench NW, forge east).
+	for p in [Vector3(-11.9, 0.9, -8.4), Vector3(11.2, 0.9, -10.9),
+			Vector3(12.7, 1.85, 9.2), Vector3(-12.7, 0.9, 11.3)]:
 		_add_pickup("cell", p)
-	for p in [Vector3(-13.2, 0.8, -5.5), Vector3(13.6, 0.8, 4.5), Vector3(-5.5, 0.8, 12.2),
-			Vector3(8.8, 0.8, 11.8), Vector3(-12.5, 0.8, 3.2), Vector3(10.5, 0.8, -6.2),
-			Vector3(-7.8, 0.8, -4.5)]:
+	for p in [Vector3(-13.4, 0.8, -3.2), Vector3(13.5, 0.8, 1.8), Vector3(-5.2, 0.8, 12.3),
+			Vector3(9.8, 0.8, 11.8), Vector3(-10.6, 0.8, 6.8), Vector3(7.2, 0.8, -12.1),
+			Vector3(-1.8, 0.8, -6.0)]:
 		_add_pickup("scrap", p)
-	for p in [Vector3(13.8, 1.75, -3.2), Vector3(-13.8, 1.75, -0.9), Vector3(6.2, 1.75, 11.9)]:
+	for p in [Vector3(14.0, 1.75, -9.6), Vector3(-13.9, 1.75, -7.0), Vector3(12.9, 0.8, 5.4)]:
 		_add_pickup("fuel", p)
-	_add_pickup("medkit", Vector3(-3.5, 0.8, 11.6))
+	_add_pickup("medkit", Vector3(2.8, 0.8, 10.6))
 	_add_pickup("medkit", Vector3(3.1, 1.35, -26.5))
 	# Outside: 8 tech cores (need 3 + 4), 9 scrap (need 3 + 4), medkits.
 	for p in [Vector3(-8, 1.9, -44), Vector3(-20, 1.9, -66), Vector3(28, 1.9, -50),
@@ -2301,7 +2497,7 @@ func _process(delta: float) -> void:
 	flicker_timer -= delta
 	if forge_light and flicker_timer <= 0.0:
 		flicker_timer = 1.0 / 30.0
-		forge_light.light_energy = 2.15 + sin(now * 0.011) * 0.25 \
+		forge_light.light_energy = 2.55 + sin(now * 0.011) * 0.30 \
 			+ rng.randf_range(-0.12, 0.12)
 	if state == State.TITLE:
 		yaw = sin(now * 0.00016) * 0.55
