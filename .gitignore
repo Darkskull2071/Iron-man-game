@@ -1,0 +1,17 @@
+# Godot cache / imports
+.godot/
+*.translation
+
+# Exports and local builds
+export/
+build/
+*.pck
+*.exe
+*.dmg
+*.app/
+
+# OS / editor junk
+.DS_Store
+Thumbs.db
+*.log
+*.tmp

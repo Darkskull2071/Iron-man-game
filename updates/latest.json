@@ -1,5 +1,5 @@
 {
-  "version": "0.1.11",
+  "version": "0.2.0",
   "url": "https://github.com/Darkskull2071/Iron-man-game/archive/refs/heads/main.zip",
-  "notes": "THE BIG ONE: player model (look down - body, legs, suit), red glow balls removed, real CC0 models (turrets, drums, crystals), full sound pass (drips, forge, clanks, alarm), Mark I escape polish."
+  "notes": "IRONCLAD // MARK VII: a full 3D flight-combat demo. Launch from the Aegis Spire landing pad, thread six sky gates over a dense procedural city, destroy two wings of hunter drones, then bring down a Dreadnought gunship at night. New suit, repulsors, homing swarm missiles, chest unibeam, HUD, radar, title/pause/victory/game over screens, and procedural audio."
 }

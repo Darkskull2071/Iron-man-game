@@ -1,8 +1,40 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-  <rect width="128" height="128" rx="18" fill="#14161c"/>
-  <path d="M14 114 L38 34 L64 18 L92 34 L114 114 Z" fill="#2b2f38"/>
-  <path d="M38 114 L52 58 L64 48 L78 58 L92 114 Z" fill="#0b0c10"/>
-  <circle cx="64" cy="82" r="17" fill="none" stroke="#7fd8ff" stroke-width="5"/>
-  <circle cx="64" cy="82" r="8" fill="#dff6ff"/>
-  <path d="M46 40 L58 34 M82 40 L70 34" stroke="#ffb454" stroke-width="5" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0a1626"/>
+      <stop offset="1" stop-color="#03060c"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffe1a0"/>
+      <stop offset="0.5" stop-color="#f2b048"/>
+      <stop offset="1" stop-color="#a8661a"/>
+    </linearGradient>
+    <linearGradient id="red" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e0362e"/>
+      <stop offset="1" stop-color="#7d1317"/>
+    </linearGradient>
+    <radialGradient id="core" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.45" stop-color="#8fe3ff"/>
+      <stop offset="1" stop-color="#1a8fd0" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="6" y="6" width="244" height="244" rx="44" fill="url(#bg)"/>
+  <rect x="6" y="6" width="244" height="244" rx="44" fill="none" stroke="#2b6f95" stroke-width="3"/>
+  <!-- hexagonal armor frame -->
+  <polygon points="128,34 208,74 208,168 128,224 48,168 48,74" fill="#0c2338" stroke="url(#gold)" stroke-width="9" stroke-linejoin="round"/>
+  <!-- stylized helmet crest -->
+  <path d="M68 94 L107 62 L128 80 L149 62 L188 94 L180 142 L128 186 L76 142 Z" fill="url(#red)" stroke="url(#gold)" stroke-width="7" stroke-linejoin="round"/>
+  <polygon points="86,104 120,92 128,108 92,122" fill="#16090a"/>
+  <polygon points="170,104 136,92 128,108 164,122" fill="#16090a"/>
+  <polygon points="98,104 116,98 122,107 102,114" fill="#ffd889"/>
+  <polygon points="158,104 140,98 134,107 154,114" fill="#ffd889"/>
+  <polygon points="128,122 148,144 128,166 108,144" fill="#f7c263" stroke="#5a3510" stroke-width="4" stroke-linejoin="round"/>
+  <!-- arc reactor -->
+  <circle cx="128" cy="144" r="24" fill="url(#core)"/>
+  <circle cx="128" cy="144" r="11" fill="#f4fbff"/>
+  <circle cx="128" cy="144" r="15" fill="none" stroke="#b8efff" stroke-width="3"/>
+  <!-- flight chevrons -->
+  <polyline points="30,110 44,128 30,146" fill="none" stroke="#59d6ff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="226,110 212,128 226,146" fill="none" stroke="#59d6ff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
