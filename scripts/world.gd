@@ -302,15 +302,14 @@ func _make_building_mat(params: Dictionary, seed_offset: float = 0.0,
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/building.gdshader")
 	for k in params.keys():
-		if k == "tex_set":
+		if k == "tex_set" or k == "tex_world_size":
 			continue
 		m.set_shader_parameter(k, params[k])
 	var set_name: String = str(params.get("tex_set", "concrete"))
 	m.set_shader_parameter("wall_albedo", PbrTextures.tex(set_name, "albedo"))
 	m.set_shader_parameter("wall_normal", PbrTextures.tex(set_name, "normal"))
 	m.set_shader_parameter("wall_orm", PbrTextures.tex(set_name, "orm"))
-	if not params.has("tex_world_size"):
-		m.set_shader_parameter("tex_world_size", 8.0)
+	m.set_shader_parameter("tex_world_size", float(params.get("tex_world_size", 8.0)))
 	m.set_shader_parameter("seed_offset", seed_offset)
 	m.set_shader_parameter("fallback_dims", fallback_dims)
 	m.set_shader_parameter("night_amount", night_amount)

@@ -138,13 +138,13 @@ func _build_visual() -> void:
 	_visual.name = "GunshipVisual"
 	add_child(_visual)
 
-	_hull_mat = _std(Color(0.05, 0.058, 0.075), 0.84, 0.38)
+	_hull_mat = _std(Color(0.065, 0.075, 0.098), 0.84, 0.38)
 	_hull_mat.emission_enabled = true
 	_hull_mat.emission = Color(1.0, 0.6, 0.32)
 	_hull_mat.emission_energy_multiplier = 0.0
-	var hull_mid := _std(Color(0.105, 0.115, 0.14), 0.80, 0.42)
-	var hull_light := _std(Color(0.17, 0.18, 0.21), 0.76, 0.4)
-	var armor_red := _std(Color(0.30, 0.045, 0.04), 0.72, 0.36)
+	var hull_mid := _std(Color(0.15, 0.165, 0.20), 0.80, 0.42)
+	var hull_light := _std(Color(0.225, 0.24, 0.28), 0.76, 0.4)
+	var armor_red := _std(Color(0.38, 0.055, 0.048), 0.72, 0.36)
 	var gold := _std(Color(0.72, 0.48, 0.16), 0.92, 0.28)
 	var dark_steel := _std(Color(0.025, 0.03, 0.04), 0.86, 0.34)
 	_eye_mat = _std(Color(0.35, 0.06, 0.03), 0.2, 0.25)
@@ -161,10 +161,11 @@ func _build_visual() -> void:
 	_core_mat.emission_energy_multiplier = 4.2
 
 	# PBR hull plating (object-space triplanar so the detail stays locked to the hull).
-	PbrTextures.apply_object(_hull_mat, "metal_panel", 0.2, 0.9, 1.0, 0.74)
-	PbrTextures.apply_object(hull_mid, "metal_panel", 0.22, 0.9, 1.0, 0.72)
-	PbrTextures.apply_object(hull_light, "metal_brushed", 0.3, 0.65, 1.0, 0.8)
-	PbrTextures.apply_object(armor_red, "metal_panel", 0.26, 0.85, 1.0, 0.72)
+	# Lower metallic multipliers let the night sky light the plating so panel detail reads.
+	PbrTextures.apply_object(_hull_mat, "metal_panel", 0.2, 0.9, 1.0, 0.66)
+	PbrTextures.apply_object(hull_mid, "metal_panel", 0.22, 0.9, 1.0, 0.6)
+	PbrTextures.apply_object(hull_light, "metal_brushed", 0.3, 0.65, 1.0, 0.68)
+	PbrTextures.apply_object(armor_red, "metal_panel", 0.26, 0.85, 1.0, 0.62)
 	PbrTextures.apply_object(gold, "metal_brushed", 0.45, 0.7, 1.0, 0.9)
 	PbrTextures.apply_object(dark_steel, "metal_panel", 0.28, 0.9, 1.0, 0.85)
 

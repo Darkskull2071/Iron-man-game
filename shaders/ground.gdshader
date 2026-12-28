@@ -87,7 +87,8 @@ void fragment() {
 
 	vec3 n_t = mix(bnrm, rnrm, street);
 	float nd = mix(0.55, 0.78, street);
-	vec3 n_world = normalize(vec3(n_t.x * nd, max(n_t.z, 0.2), n_t.y * nd));
+	// Texture v runs along +Z, so generator green (image-up) points along -Z.
+	vec3 n_world = normalize(vec3(n_t.x * nd, max(n_t.z, 0.2), -n_t.y * nd));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n_world, 0.0)).xyz);
 
 	EMISSION = lamp_color * lamp * night_amount * 7.0

@@ -336,7 +336,6 @@ buildSet("metal_brushed", 2.0, (u, v) => {
   const brush = vnoise(u * 3, v * 128, 3, 128, 2309) * 0.55 + vnoise(u * 6, v * 256, 6, 256, 2411) * 0.45;
   const brushWide = fbm(u, v, 4, 3, 2503, 1.0, 2.0);
   const blotch = fbm(u, v, 3, 4, 2609);
-  const fine = fbm(u, v, 40, 2, 2707);
   const seam = Math.max(seamMask(pu, 0.028), seamMask(pv, 0.028));
   const edgeLo = Math.min(pu, 1 - pu, pv, 1 - pv);
   const bevel = 1 - smooth(0.01, 0.04, edgeLo);
@@ -354,8 +353,8 @@ buildSet("metal_brushed", 2.0, (u, v) => {
   a = lerp(a, 0.52, seam * 0.8);
   a = lerp(a, a * 0.9, bevel * 0.5);
   const h = 0.52 + 0.05 * (brush - 0.5) + 0.03 * (brushWide - 0.5) - 0.4 * seam + 0.15 * rivet - 0.08 * bevel - 0.03 * scr;
-  const rough = clamp(0.31 + 0.16 * (brush - 0.5) + 0.08 * (blotch - 0.5) + 0.10 * (brushWide - 0.5) + 0.0 * fine + 0.24 * seam + 0.08 * scr, 0.14, 0.7);
-  const metal = clamp(1.0 - 0.25 * seam + 0.0 * scr, 0.5, 1.0);
+  const rough = clamp(0.31 + 0.16 * (brush - 0.5) + 0.08 * (blotch - 0.5) + 0.10 * (brushWide - 0.5) + 0.24 * seam + 0.08 * scr, 0.14, 0.7);
+  const metal = clamp(1.0 - 0.25 * seam, 0.5, 1.0);
   const ao = clamp(1 - 0.38 * seam - 0.16 * bevel);
   return { h, r: a, g: a * 0.995, b: a * 0.99, rough, metal, ao };
 });

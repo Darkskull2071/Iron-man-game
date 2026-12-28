@@ -544,7 +544,7 @@ func _apply_palette() -> void:
 		return
 	var s: float = _stealth
 	# Keep the PBR albedo boost and use roughness as a multiplier on the ORM map.
-	var boost: float = 1.16
+	var boost: float = PbrTextures.ALBEDO_BOOST
 	_mat_red.albedo_color = RED_CLASSIC.lerp(RED_STEALTH, s) * boost
 	_mat_red_light.albedo_color = RED_LIGHT_CLASSIC.lerp(RED_LIGHT_STEALTH, s) * boost
 	_mat_red_dark.albedo_color = Color(0.26, 0.015, 0.022).lerp(Color(0.022, 0.024, 0.032), s) * boost

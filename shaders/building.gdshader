@@ -62,7 +62,8 @@ void fragment() {
 		ROUGHNESS = clamp(rorm.g, 0.25, 1.0);
 		METALLIC = mix(0.15, rorm.b, 0.4);
 		AO = mix(1.0, rorm.r, 0.6);
-		vec3 roof_n = normalize(vec3(rnrm.x * tex_normal_depth, max(rnrm.z, 0.2), rnrm.y * tex_normal_depth));
+		// Box top UVs run u along -X and v along -Z; generator green points to image-up (+Z).
+		vec3 roof_n = normalize(vec3(-rnrm.x * tex_normal_depth, max(rnrm.z, 0.2), rnrm.y * tex_normal_depth));
 		NORMAL = normalize((VIEW_MATRIX * vec4(roof_n, 0.0)).xyz);
 		EMISSION = vec3(0.0);
 	} else {
@@ -108,7 +109,8 @@ void fragment() {
 		vec3 t_world = normalize(cross(vec3(0.0, 1.0, 0.0), n));
 		vec3 b_world = cross(n, t_world);
 		float nd = tex_normal_depth * mix(1.0, 0.16, win);
-		vec3 n_world = normalize(t_world * tnrm.x * nd + b_world * tnrm.y * nd + n * max(tnrm.z, 0.2));
+		// Generator green points to image-up, but wall v rises upward, so +Y maps to -b_world.
+		vec3 n_world = normalize(t_world * tnrm.x * nd - b_world * tnrm.y * nd + n * max(tnrm.z, 0.2));
 		NORMAL = normalize((VIEW_MATRIX * vec4(n_world, 0.0)).xyz);
 
 		float emis = mix(0.07, glow_strength, night_amount);
