@@ -86,6 +86,11 @@ func _build_visual() -> void:
 	trim.metallic = 0.86
 	trim.roughness = 0.32
 
+	# PBR plating and trim (object-space triplanar).
+	PbrTextures.apply_object(_body_mat, "metal_panel", 1.35, 0.7, 1.0, 0.76)
+	PbrTextures.apply_object(armor, "metal_panel", 1.5, 0.7, 1.0, 0.76)
+	PbrTextures.apply_object(trim, "metal_brushed", 1.7, 0.65, 1.0, 0.85)
+
 	_eye_mat = StandardMaterial3D.new()
 	_eye_mat.albedo_color = Color(0.35, 0.06, 0.03)
 	_eye_mat.metallic = 0.2

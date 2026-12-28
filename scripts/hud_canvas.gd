@@ -126,7 +126,7 @@ func _draw_title(sz: Vector2) -> void:
 	# Header tag
 	var pulse: float = 0.65 + 0.35 * sin(_t * 2.2)
 	draw_circle(Vector2(111.0, 73.0), 4.0, Color(C_GOLD, pulse))
-	_txt(font_mono, Vector2(124.0, 78.0), "AEGIS DYNAMICS  //  FLIGHT DIVISION  //  DEMO BUILD 0.2.0", 14, C_CYAN, HORIZONTAL_ALIGNMENT_LEFT, 700.0, true)
+	_txt(font_mono, Vector2(124.0, 78.0), "AEGIS DYNAMICS  //  FLIGHT DIVISION  //  DEMO BUILD 0.2.1", 14, C_CYAN, HORIZONTAL_ALIGNMENT_LEFT, 700.0, true)
 	draw_line(Vector2(104.0, 94.0), Vector2(566.0, 94.0), Color(C_CYAN, 0.42), 1.0, true)
 	draw_line(Vector2(104.0, 94.0), Vector2(190.0, 94.0), C_CYAN, 2.0, true)
 

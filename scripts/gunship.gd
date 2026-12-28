@@ -160,6 +160,14 @@ func _build_visual() -> void:
 	_core_mat.emission = Color(1.0, 0.42, 0.14)
 	_core_mat.emission_energy_multiplier = 4.2
 
+	# PBR hull plating (object-space triplanar so the detail stays locked to the hull).
+	PbrTextures.apply_object(_hull_mat, "metal_panel", 0.2, 0.9, 1.0, 0.74)
+	PbrTextures.apply_object(hull_mid, "metal_panel", 0.22, 0.9, 1.0, 0.72)
+	PbrTextures.apply_object(hull_light, "metal_brushed", 0.3, 0.65, 1.0, 0.8)
+	PbrTextures.apply_object(armor_red, "metal_panel", 0.26, 0.85, 1.0, 0.72)
+	PbrTextures.apply_object(gold, "metal_brushed", 0.45, 0.7, 1.0, 0.9)
+	PbrTextures.apply_object(dark_steel, "metal_panel", 0.28, 0.9, 1.0, 0.85)
+
 	# --- Primary hull ---
 	_add_box(_visual, Vector3(24.0, 5.2, 12.0), _hull_mat, Vector3(0.0, 0.2, 0.0))
 	_add_box(_visual, Vector3(17.0, 2.0, 9.6), hull_mid, Vector3(0.0, 3.15, 0.6))

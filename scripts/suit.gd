@@ -97,6 +97,14 @@ func _make_materials() -> void:
 	_mat_eye = _std(Color(0.8, 0.95, 1.0), 0.0, 0.15, Color(0.62, 0.92, 1.0), 3.8)
 	_mat_white = _std(Color(0.9, 0.97, 1.0), 0.0, 0.15, Color(0.85, 0.96, 1.0), 4.2)
 
+	# PBR brushed-metal detail on the non-emissive armor plates (object-space triplanar).
+	PbrTextures.apply_object(_mat_red, "metal_brushed", 1.7, 0.6, 0.85)
+	PbrTextures.apply_object(_mat_red_light, "metal_brushed", 1.7, 0.6, 0.85)
+	PbrTextures.apply_object(_mat_red_dark, "metal_brushed", 1.7, 0.6, 0.95)
+	PbrTextures.apply_object(_mat_gold, "metal_brushed", 1.5, 0.6, 0.65)
+	PbrTextures.apply_object(_mat_dark, "metal_brushed", 1.9, 0.65, 0.9)
+	PbrTextures.apply_object(_mat_joint, "metal_brushed", 2.1, 0.6, 1.05)
+
 	_mat_flame_outer = StandardMaterial3D.new()
 	_mat_flame_outer.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_mat_flame_outer.albedo_color = Color(0.28, 1.0, 1.75, 1.0)
@@ -535,12 +543,14 @@ func _apply_palette() -> void:
 	if _mat_red == null:
 		return
 	var s: float = _stealth
-	_mat_red.albedo_color = RED_CLASSIC.lerp(RED_STEALTH, s)
-	_mat_red_light.albedo_color = RED_LIGHT_CLASSIC.lerp(RED_LIGHT_STEALTH, s)
-	_mat_red_dark.albedo_color = Color(0.26, 0.015, 0.022).lerp(Color(0.022, 0.024, 0.032), s)
-	_mat_red.roughness = lerpf(0.22, 0.30, s)
-	_mat_red_light.roughness = lerpf(0.20, 0.28, s)
-	_mat_gold.albedo_color = GOLD_CLASSIC.lerp(GOLD_NIGHT, s)
+	# Keep the PBR albedo boost and use roughness as a multiplier on the ORM map.
+	var boost: float = 1.16
+	_mat_red.albedo_color = RED_CLASSIC.lerp(RED_STEALTH, s) * boost
+	_mat_red_light.albedo_color = RED_LIGHT_CLASSIC.lerp(RED_LIGHT_STEALTH, s) * boost
+	_mat_red_dark.albedo_color = Color(0.26, 0.015, 0.022).lerp(Color(0.022, 0.024, 0.032), s) * boost
+	_mat_red.roughness = lerpf(0.85, 1.05, s)
+	_mat_red_light.roughness = lerpf(0.8, 1.0, s)
+	_mat_gold.albedo_color = GOLD_CLASSIC.lerp(GOLD_NIGHT, s) * boost
 
 
 func _process(delta: float) -> void:

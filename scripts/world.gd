@@ -61,21 +61,21 @@ var _glass_params := {
 	"glass_color": Color(0.022, 0.042, 0.075), "window_lit_night": 0.50,
 	"window_lit_day": 0.08, "trim_chance": 0.38, "glow_strength": 1.35,
 	"accent_color": Color(0.16, 0.76, 1.0), "shopfront_strength": 0.0,
-	"window_width": 3.1, "floor_height": 3.5,
+	"window_width": 3.1, "floor_height": 3.5, "tex_set": "metal_panel", "tex_world_size": 12.0,
 }
 var _concrete_params := {
 	"wall_color": Color(0.22, 0.235, 0.26), "wall_color_alt": Color(0.115, 0.13, 0.165),
 	"glass_color": Color(0.03, 0.05, 0.075), "window_lit_night": 0.46,
 	"window_lit_day": 0.08, "trim_chance": 0.14, "glow_strength": 1.25,
 	"accent_color": Color(0.20, 0.82, 1.0), "shopfront_strength": 0.75,
-	"window_width": 3.4, "floor_height": 3.7,
+	"window_width": 3.4, "floor_height": 3.7, "tex_set": "concrete", "tex_world_size": 8.5,
 }
 var _brick_params := {
 	"wall_color": Color(0.26, 0.185, 0.155), "wall_color_alt": Color(0.14, 0.105, 0.10),
 	"glass_color": Color(0.035, 0.045, 0.065), "window_lit_night": 0.44,
 	"window_lit_day": 0.09, "trim_chance": 0.06, "glow_strength": 1.2,
 	"accent_color": Color(1.0, 0.60, 0.24), "shopfront_strength": 0.95,
-	"window_width": 3.6, "floor_height": 3.9,
+	"window_width": 3.6, "floor_height": 3.9, "tex_set": "brick", "tex_world_size": 3.8,
 }
 var _hero_params := {
 	0: {
@@ -83,21 +83,21 @@ var _hero_params := {
 		"glass_color": Color(0.018, 0.038, 0.072), "window_lit_night": 0.54,
 		"window_lit_day": 0.08, "trim_chance": 0.85, "glow_strength": 1.5,
 		"accent_color": Color(0.18, 0.78, 1.0), "shopfront_strength": 1.25,
-		"window_width": 3.0, "floor_height": 3.5,
+		"window_width": 3.0, "floor_height": 3.5, "tex_set": "metal_panel", "tex_world_size": 12.0,
 	},
 	1: {
 		"wall_color": Color(0.275, 0.21, 0.17), "wall_color_alt": Color(0.14, 0.115, 0.11),
 		"glass_color": Color(0.03, 0.045, 0.065), "window_lit_night": 0.50,
 		"window_lit_day": 0.08, "trim_chance": 0.65, "glow_strength": 1.4,
 		"accent_color": Color(1.0, 0.66, 0.25), "shopfront_strength": 1.15,
-		"window_width": 3.3, "floor_height": 3.8,
+		"window_width": 3.3, "floor_height": 3.8, "tex_set": "concrete", "tex_world_size": 8.5,
 	},
 	2: {
 		"wall_color": Color(0.05, 0.058, 0.075), "wall_color_alt": Color(0.024, 0.03, 0.042),
 		"glass_color": Color(0.015, 0.028, 0.05), "window_lit_night": 0.52,
 		"window_lit_day": 0.08, "trim_chance": 0.78, "glow_strength": 1.5,
 		"accent_color": Color(1.0, 0.48, 0.20), "shopfront_strength": 1.25,
-		"window_width": 3.0, "floor_height": 3.5,
+		"window_width": 3.0, "floor_height": 3.5, "tex_set": "metal_panel", "tex_world_size": 11.5,
 	},
 }
 
@@ -168,7 +168,8 @@ func active_gate_pos() -> Vector3:
 
 # ================================================================== helpers
 func _std(color: Color, metallic: float = 0.2, roughness: float = 0.7,
-		emission: Color = Color.BLACK, energy: float = 0.0) -> StandardMaterial3D:
+		emission: Color = Color.BLACK, energy: float = 0.0,
+		pbr_set: String = "", pbr_scale: float = 0.1, pbr_normal: float = 0.75) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color
 	m.metallic = metallic
@@ -177,6 +178,8 @@ func _std(color: Color, metallic: float = 0.2, roughness: float = 0.7,
 		m.emission_enabled = true
 		m.emission = emission
 		m.emission_energy_multiplier = energy
+	elif pbr_set != "":
+		PbrTextures.apply_world(m, pbr_set, pbr_scale, pbr_normal)
 	return m
 
 
@@ -299,7 +302,15 @@ func _make_building_mat(params: Dictionary, seed_offset: float = 0.0,
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/building.gdshader")
 	for k in params.keys():
+		if k == "tex_set":
+			continue
 		m.set_shader_parameter(k, params[k])
+	var set_name: String = str(params.get("tex_set", "concrete"))
+	m.set_shader_parameter("wall_albedo", PbrTextures.tex(set_name, "albedo"))
+	m.set_shader_parameter("wall_normal", PbrTextures.tex(set_name, "normal"))
+	m.set_shader_parameter("wall_orm", PbrTextures.tex(set_name, "orm"))
+	if not params.has("tex_world_size"):
+		m.set_shader_parameter("tex_world_size", 8.0)
 	m.set_shader_parameter("seed_offset", seed_offset)
 	m.set_shader_parameter("fallback_dims", fallback_dims)
 	m.set_shader_parameter("night_amount", night_amount)
@@ -453,10 +464,15 @@ func _build_water_and_land() -> void:
 	add_child(water)
 
 	# Land foundation + city floor plane
-	var bank_mat := _std(Color(0.055, 0.065, 0.07), 0.05, 0.95)
+	var bank_mat := _std(Color(0.055, 0.065, 0.07), 0.05, 0.95, Color.BLACK, 0.0, "concrete", 0.06, 0.8)
 	_add_box(self, Vector3(1340.0, 3.4, 1200.0), bank_mat, Vector3(0.0, -1.72, -20.0), Vector3.ZERO, false)
 	ground_mat = ShaderMaterial.new()
 	ground_mat.shader = preload("res://shaders/ground.gdshader")
+	for side in ["road", "block"]:
+		var gset: String = "asphalt" if side == "road" else "concrete"
+		ground_mat.set_shader_parameter(side + "_albedo", PbrTextures.tex(gset, "albedo"))
+		ground_mat.set_shader_parameter(side + "_normal", PbrTextures.tex(gset, "normal"))
+		ground_mat.set_shader_parameter(side + "_orm", PbrTextures.tex(gset, "orm"))
 	var top := PlaneMesh.new()
 	top.size = Vector2(1340.0, 1200.0)
 	var floor_mi := MeshInstance3D.new()
@@ -481,7 +497,7 @@ func _build_spire() -> void:
 		"glass_color": Color(0.022, 0.045, 0.08), "window_lit_night": 0.54,
 		"window_lit_day": 0.08, "trim_chance": 1.0, "glow_strength": 1.45,
 		"accent_color": Color(0.18, 0.78, 1.0), "shopfront_strength": 1.2,
-		"window_width": 3.0, "floor_height": 3.55,
+		"window_width": 3.0, "floor_height": 3.55, "tex_set": "metal_panel", "tex_world_size": 12.0,
 	}
 	var mat := _make_building_mat(main_params, 7.3, Vector3(42.0, 42.0, TOWER_HEIGHT))
 	building_mats.append(mat)
@@ -505,8 +521,8 @@ func _build_spire() -> void:
 	root.add_child(podium)
 	_add_col_box(Vector3(sx, 9.0, sz), Vector3(50.0, 18.0, 50.0))
 
-	var band_mat := _std(Color(0.05, 0.055, 0.07), 0.85, 0.28)
-	var gold_mat := _std(Color(0.92, 0.65, 0.22), 0.92, 0.2)
+	var band_mat := _std(Color(0.05, 0.055, 0.07), 0.85, 0.28, Color.BLACK, 0.0, "metal_panel", 0.26, 0.85)
+	var gold_mat := _std(Color(0.92, 0.65, 0.22), 0.92, 0.2, Color.BLACK, 0.0, "metal_brushed", 0.55, 0.55)
 	var cyan_glow := _std(Color(0.25, 0.75, 1.0), 0.1, 0.3, Color(0.18, 0.72, 1.0), 2.2)
 	var warm_glow := _std(Color(1.0, 0.72, 0.35), 0.1, 0.3, Color(1.0, 0.62, 0.26), 1.9)
 	_add_box(root, Vector3(43.8, 2.6, 43.8), band_mat, Vector3(sx, 140.6, sz))
@@ -524,9 +540,10 @@ func _build_spire() -> void:
 	_add_label(root, "D Y N A M I C S", Vector3(sx, 117.0, sz + 21.35), 96, 0.026, Color(0.95, 0.75, 0.38), 8)
 
 	# Landing pad deck (top exactly at PAD_TOP)
-	var pad_mat := _std(Color(0.05, 0.056, 0.068), 0.84, 0.36)
+	var pad_mat := _std(Color(0.05, 0.056, 0.068), 0.84, 0.36, Color.BLACK, 0.0, "metal_panel", 0.2, 0.9)
 	_add_cyl(root, 12.0, 12.1, 0.8, pad_mat, Vector3(sx, PAD_TOP - 0.4, sz), Vector3.ZERO, 56)
 	var pad_top_mat := _std(Color(0.075, 0.084, 0.10), 0.72, 0.46)
+	PbrTextures.apply_planar(pad_top_mat, "tiles", Vector2(3.7, 3.7), 0.85)
 	_add_cyl(root, 11.55, 11.55, 0.05, pad_top_mat, Vector3(sx, PAD_TOP + 0.005, sz), Vector3.ZERO, 56, false)
 	_add_col_cyl(Vector3(sx, PAD_TOP - 0.4, sz), 12.0, 0.8)
 
@@ -553,7 +570,7 @@ func _build_spire() -> void:
 	for cx in [-17.0, 17.0]:
 		for cz in [-17.5, 17.5]:
 			_add_box(root, Vector3(5.0, 2.6, 5.0), band_mat, Vector3(sx + cx, PAD_TOP + 1.3, sz + cz))
-			_add_box(root, Vector3(3.2, 0.5, 3.2), _std(Color(0.12, 0.13, 0.15), 0.7, 0.5), Vector3(sx + cx, PAD_TOP + 2.85, sz + cz))
+			_add_box(root, Vector3(3.2, 0.5, 3.2), _std(Color(0.12, 0.13, 0.15), 0.7, 0.5, Color.BLACK, 0.0, "metal_panel", 0.3, 0.8), Vector3(sx + cx, PAD_TOP + 2.85, sz + cz))
 	var mast_a: Vector3 = Vector3(sx + 17.2, PAD_TOP, sz + 17.2)
 	var mast_b: Vector3 = Vector3(sx - 17.2, PAD_TOP, sz - 17.2)
 	_add_cyl(root, 0.16, 0.26, 19.0, band_mat, mast_a + Vector3(0.0, 9.5, 0.0))
@@ -627,8 +644,8 @@ func _build_landmark(spec: Dictionary) -> void:
 		y_acc += sh
 
 	# Crown band + spire + beacon
-	var band_mat := _std(Color(0.045, 0.05, 0.065), 0.86, 0.3)
-	var gold_mat := _std(Color(0.92, 0.66, 0.24), 0.94, 0.2)
+	var band_mat := _std(Color(0.045, 0.05, 0.065), 0.86, 0.3, Color.BLACK, 0.0, "metal_panel", 0.24, 0.85)
+	var gold_mat := _std(Color(0.92, 0.66, 0.24), 0.94, 0.2, Color.BLACK, 0.0, "metal_brushed", 0.5, 0.55)
 	var neon := _std(accent, 0.1, 0.3, accent, 4.4)
 	_add_box(root, Vector3(w * 0.84 + 0.6, 1.4, w * 0.86 + 0.6), gold_mat, Vector3(base_x, h1 + 0.3, base_z))
 	_add_box(root, Vector3(w * 0.60 + 0.6, 1.0, w * 0.64 + 0.6), gold_mat, Vector3(base_x, h1 + h2 + 0.2, base_z))
@@ -766,9 +783,11 @@ func _build_plaza() -> void:
 	root.name = "AegisPlaza"
 	add_child(root)
 	var stone := _std(Color(0.055, 0.06, 0.075), 0.3, 0.55)
+	PbrTextures.apply_planar(stone, "tiles", Vector2(9.68, 9.68), 0.8)
 	var stone_light := _std(Color(0.095, 0.10, 0.125), 0.3, 0.5)
-	var band := _std(Color(0.04, 0.045, 0.058), 0.85, 0.3)
-	var gold := _std(Color(0.92, 0.66, 0.24), 0.94, 0.2)
+	PbrTextures.apply_planar(stone_light, "tiles", Vector2(7.82, 7.82), 0.75)
+	var band := _std(Color(0.04, 0.045, 0.058), 0.85, 0.3, Color.BLACK, 0.0, "metal_panel", 0.22, 0.85)
+	var gold := _std(Color(0.92, 0.66, 0.24), 0.94, 0.2, Color.BLACK, 0.0, "metal_brushed", 0.5, 0.55)
 	var cyan := _std(Color(0.22, 0.74, 1.0), 0.1, 0.3, Color(0.18, 0.72, 1.0), 2.3)
 	var warm := _std(Color(1.0, 0.68, 0.3), 0.1, 0.3, Color(1.0, 0.6, 0.24), 2.0)
 	var cyan_soft := _std(Color(0.15, 0.55, 0.85), 0.1, 0.4, Color(0.14, 0.6, 0.95), 1.2)
@@ -916,7 +935,7 @@ func _build_plaza() -> void:
 
 # ================================================================== far shore + bridges
 func _build_outer_city() -> void:
-	var land_mat := _std(Color(0.035, 0.055, 0.045), 0.0, 0.95)
+	var land_mat := _std(Color(0.035, 0.055, 0.045), 0.0, 0.95, Color.BLACK, 0.0, "rock", 0.008, 1.2)
 	# North shore
 	_add_box(self, Vector3(2300.0, 2.0, 640.0), land_mat, Vector3(0.0, -1.05, -1310.0), Vector3.ZERO, false)
 	# East shore
@@ -951,8 +970,8 @@ func _build_outer_city() -> void:
 	_build_multimesh(far_entries, far_mat, "FarSkyline")
 
 	# A few dark freighter silhouettes on the bay.
-	var hull_mat := _std(Color(0.06, 0.07, 0.085), 0.3, 0.6)
-	var cabin_mat := _std(Color(0.35, 0.36, 0.4), 0.2, 0.5)
+	var hull_mat := _std(Color(0.06, 0.07, 0.085), 0.3, 0.6, Color.BLACK, 0.0, "metal_panel", 0.18, 0.7)
+	var cabin_mat := _std(Color(0.35, 0.36, 0.4), 0.2, 0.5, Color.BLACK, 0.0, "metal_panel", 0.35, 0.7)
 	var ship_light := _std(Color(1.0, 0.75, 0.4), 0.1, 0.25, Color(1.0, 0.64, 0.3), 5.0)
 	var ships: Array = [
 		{"p": Vector3(-330.0, -0.8, 760.0), "r": 0.30, "s": 1.0},
@@ -975,8 +994,8 @@ func _build_outer_city() -> void:
 
 
 func _build_bridges_and_backdrop() -> void:
-	bridge_mat = _std(Color(0.10, 0.115, 0.14), 0.6, 0.55)
-	var cable_mat := _std(Color(0.16, 0.17, 0.19), 0.7, 0.45)
+	bridge_mat = _std(Color(0.10, 0.115, 0.14), 0.6, 0.55, Color.BLACK, 0.0, "metal_panel", 0.12, 0.85)
+	var cable_mat := _std(Color(0.16, 0.17, 0.19), 0.7, 0.45, Color.BLACK, 0.0, "metal_brushed", 0.3, 0.6)
 	var light_strip := _std(Color(1.0, 0.72, 0.38), 0.1, 0.25, Color(1.0, 0.62, 0.30), 4.6)
 	# North bridge
 	_build_bridge(Vector3(132.0, 22.0, -580.0), Vector3(132.0, 22.0, -1060.0), 26.0, bridge_mat, cable_mat, light_strip, 112.0)
@@ -984,7 +1003,7 @@ func _build_bridges_and_backdrop() -> void:
 	_build_bridge(Vector3(590.0, 21.0, 64.0), Vector3(1050.0, 21.0, 64.0), 24.0, bridge_mat, cable_mat, light_strip, 106.0)
 
 	# Distant mountain silhouettes beyond the north shore.
-	var mountain_mat := _std(Color(0.06, 0.085, 0.13), 0.0, 1.0)
+	var mountain_mat := _std(Color(0.06, 0.085, 0.13), 0.0, 1.0, Color.BLACK, 0.0, "rock", 0.0075, 1.3)
 	var mountains: Array = [
 		{"p": Vector3(-1350.0, -4.0, -2650.0), "r": 650.0, "h": 560.0},
 		{"p": Vector3(-520.0, -4.0, -3100.0), "r": 760.0, "h": 690.0},
@@ -1089,8 +1108,8 @@ func _build_bridge(start: Vector3, end: Vector3, width: float, deck_mat: Materia
 
 # ================================================================== sky gates
 func _build_gates() -> void:
-	var gold_dark := _std(Color(0.38, 0.27, 0.10), 0.92, 0.26)
-	var gold := _std(Color(0.96, 0.70, 0.28), 0.95, 0.2)
+	var gold_dark := _std(Color(0.38, 0.27, 0.10), 0.92, 0.26, Color.BLACK, 0.0, "metal_brushed", 0.5, 0.55)
+	var gold := _std(Color(0.96, 0.70, 0.28), 0.95, 0.2, Color.BLACK, 0.0, "metal_brushed", 0.6, 0.55)
 	# gate rings read as bright markers without blowing out the scene
 	var halo_mat := ShaderMaterial.new()
 	halo_mat.shader = preload("res://shaders/fx_glow.gdshader")
