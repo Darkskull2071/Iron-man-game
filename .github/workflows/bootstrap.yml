@@ -1,0 +1,46 @@
+name: Restore IRONCLAD source
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Download project archive
+        run: |
+          curl -fsSL --retry 3 -o /tmp/ironclad.tar.gz "https://pomf2.lain.la/f/kqwigye1.tar.gz"
+          echo "42871490cce731547c49045e910edc2a08019a558411f92968a92b2c1dd8e2be  /tmp/ironclad.tar.gz" | sha256sum -c -
+
+      - name: Extract source and assets
+        run: |
+          tar -xzf /tmp/ironclad.tar.gz -C .
+          test -f scripts/game.gd
+          test -f assets/audio/music_loop.wav
+          test -f assets/fonts/Orbitron.ttf
+          test -f tests/harness.gd
+
+      - name: Remove legacy cave-demo files
+        run: |
+          git rm -r --ignore-unmatch assets/kenney_b64 export_presets.cfg scripts/main.gd
+
+      - name: Remove bootstrap workflow
+        run: |
+          git rm -f .github/workflows/bootstrap.yml
+
+      - name: Commit and push
+        run: |
+          git config user.name "Darkskull2071"
+          git config user.email "Darkskull2071@users.noreply.github.com"
+          git add -A
+          git commit -m "Replace cave demo with IRONCLAD // MARK VII city flight-combat demo" -m "Rebuild the project around a dense procedural city, third-person armored flight, six sky gates, hunter drone waves, and the Dreadnought gunship boss, with a new HUD, shaders, procedural audio, and an automated play-through harness." -m "🤖 Generated with Freebuff" -m "Co-Authored-By: Freebuff <noreply@freebuff.com>"
+          git push origin HEAD:main
