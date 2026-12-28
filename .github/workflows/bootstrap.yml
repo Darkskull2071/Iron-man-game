@@ -1,0 +1,42 @@
+name: Sync IRONCLAD PBR textures update
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Download project archive
+        run: |
+          curl -fsSL --retry 3 -o /tmp/ironclad.tar.gz "https://pomf2.lain.la/f/gv0pzj7f.tar.gz"
+          echo "83514fb903b40434ad2879d2f79e8c6a7f8bbd4568890c771b5b160da17efd12  /tmp/ironclad.tar.gz" | sha256sum -c -
+
+      - name: Extract source and assets
+        run: |
+          tar -xzf /tmp/ironclad.tar.gz -C .
+          test -f scripts/pbr_textures.gd
+          test -f tools/gen_textures.js
+          test -f assets/textures/brick_normal.png
+          test -f shaders/building.gdshader
+
+      - name: Remove bootstrap workflow
+        run: |
+          git rm -f .github/workflows/bootstrap.yml
+
+      - name: Commit and push
+        run: |
+          git config user.name "Darkskull2071"
+          git config user.email "Darkskull2071@users.noreply.github.com"
+          git add -A
+          git commit -m "Add generated PBR textures for the city, ground, pad, vehicles and suit" -m "Apply albedo, normal and packed occlusion/roughness/metallic maps from seven generated texture sets to the building and ground shaders, launch pad, plaza, bridges, mountains, suit, drones and gunship. Bump the demo to 0.2.1." -m "🤖 Generated with Freebuff" -m "Co-Authored-By: Freebuff <noreply@freebuff.com>"
+          git push origin HEAD:main
