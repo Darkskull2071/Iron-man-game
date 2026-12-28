@@ -64,7 +64,7 @@ Hull integrity repairs itself after five seconds out of damage. Arc Core energy 
 
 ## What is in the demo
 
-- **Procedural city** (`scripts/world.gd`): about 500 blocks with glass, concrete, and brick towers; six named landmark skyscrapers; a central plaza with a reflecting pool, light column, holo pylons, trees, and lamps; rooftop launch pad with signage and lights; suspension bridges; bay with freighters; far skyline, mountains, and a custom sky shader. Day-to-night lighting is driven by a single `night_amount` value.
+- **Procedural city** (`scripts/world.gd`): more than 550 blocks with glass, concrete, and brick towers; six named landmark skyscrapers; a central plaza with a reflecting pool, light column, holo pylons, trees, and lamps; rooftop launch pad with signage and lights; suspension bridges; bay with freighters; far skyline, mountains, and a custom sky shader. Day-to-night lighting is driven by a single `night_amount` value.
 - **Armored flight suit** (`scripts/suit.gd`): built from primitives with animated flight pose, repulsor poses, unibeam charge/fire pose, palm/chest/back markers, thruster flames, arc reactor glow, and a red/gold daytime palette that blends into dark/gold stealth armor for the night fight.
 - **Flight controller** (`scripts/player.gd`): third-person chase camera with collision avoidance, speed-based FOV, banking, crash handling, afterburner, hover, and twin contrail ribbons.
 - **Weapons and combat** (`scripts/game.gd`): aim-assisted repulsor bolts, lock-on swarm missiles with AoE, hold-to-charge unibeam, hunter drones (`scripts/drone.gd`), and the Dreadnought boss (`scripts/gunship.gd`) with flak, homing missiles, escorts, and a death sequence.
@@ -112,7 +112,7 @@ tools/gen_audio.js       reproducible audio generator
 tests/
   harness.tscn           automated play-through + screenshot scene
   harness.gd             flow checks and windowed capture script
-updates/latest.json      version manifest for the in-repo updater
+updates/latest.json      version manifest (version, notes, source archive URL)
 ```
 
 ---

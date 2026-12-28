@@ -207,6 +207,7 @@ func _start_mission() -> void:
 	player.set_stealth(false)
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	audio.set_music_db(-10.0)
+	hud.clear_radio()
 	hud.show_play()
 	hud.queue_radio("A.R.C.", "Mark VII online. All systems green. Welcome to the Aegis Spire, pilot.", 3.2)
 	hud.queue_radio("A.R.C.", "Hold SPACE to ignite thrusters and launch from the pad.", 3.4)
@@ -242,9 +243,18 @@ func _toggle_pause() -> void:
 	if state == State.PLAYING and player.alive:
 		state = State.PAUSED
 		player.boost_active = false
+		# Cancel any unibeam in progress so loops stop and no stale charge fires after resume.
+		if beam_active or player.charging_unibeam or player.beam_active:
+			beam_active = false
+			beam_time = 0.0
+			if fx:
+				fx.hide_beam()
+			player.force_end_beams()
+		if audio:
+			audio.silence_loops()
+			audio.set_music_db(-19.0)
+			audio.play_sfx("ui_click", -6.0, 0.9)
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
-		audio.set_music_db(-19.0)
-		audio.play_sfx("ui_click", -6.0, 0.9)
 		hud.show_pause()
 	elif state == State.PAUSED:
 		_resume_from_pause()

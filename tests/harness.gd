@@ -323,18 +323,28 @@ func _run() -> void:
 		await _capture("14_victory.png")
 
 	# ---------------- Restart from victory ----------------
+	game.hud.queue_radio("TEST", "STALE RADIO LINE", 6.0, true)
+	await _frames(2)
 	await _send_key(KEY_ENTER)
 	await _wait(0.6)
 	_check(game.state == game.State.PLAYING, "ENTER on victory redeploys")
 	_check(game.phase == game.Phase.LAUNCH and not game.player.flying, "restart resets to the launch pad")
 	_check(game.drones.is_empty() and game.boss == null, "restart clears enemies")
 	_check(game.score == 0 and game.gate_index == 0, "restart resets score and gates")
+	_check(not game.hud.radio_text.contains("STALE"), "restart clears the previous radio queue")
 
 	# ---------------- Pause ----------------
+	game.player.charging_unibeam = true
+	game.player.unibeam_charge = 0.5
+	game.audio.start_charge_loop()
+	game.audio.set_beam_loop(true, 0.8)
+	await _frames(3)
 	await _send_key(KEY_ESCAPE)
 	await _wait(0.35)
 	_check(game.state == game.State.PAUSED, "ESC pauses during play")
 	_check(game.hud.mode == "pause", "pause panel is visible")
+	_check(not game.player.charging_unibeam and not game.player.beam_active, "pause cancels an in-progress unibeam")
+	_check(not game.audio.charge_player.playing and game.audio.beam_target_db <= -79.0, "pause silences unibeam loops")
 	await _capture("15_pause.png")
 	await _send_key(KEY_ESCAPE)
 	await _wait(0.35)
